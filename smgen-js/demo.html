@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SMgen JS demo</title>
+<style>
+ body{margin:0;font:14px/1.4 system-ui,sans-serif;display:grid;grid-template-columns:minmax(300px,42%) 1fr;height:100vh}
+ .l{display:flex;flex-direction:column;border-right:1px solid #ccc;min-width:0}
+ .bar{padding:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #ccc}
+ textarea{flex:1;border:0;padding:10px;font:12px/1.4 ui-monospace,monospace;resize:none;outline:0}
+ #out{flex:0 0 auto;max-height:28vh;overflow:auto;margin:0;padding:8px;font:12px ui-monospace,monospace;background:#f6f8fa;border-top:1px solid #ccc;white-space:pre-wrap}
+ #view{min-width:0;position:relative} button,select{padding:4px 10px}
+</style></head><body>
+<div class="l">
+ <div class="bar">
+  <button id="r">Render</button><button id="d">Download PDF</button><button id="l">Lint</button><button id="f">Fit report</button>
+  <label><input type="checkbox" id="fill"> fill</label>
+  <select id="v"><option value="">student</option><option>teacher</option><option>mono</option></select>
+ </div>
+ <textarea id="src" spellcheck="false"></textarea>
+ <pre id="out"></pre>
+</div>
+<div id="view"></div>
+<script src="smgen.min.js"></script>
+<script>
+const SAMPLE = "{\n  // Worked example from the SMgen spec \u00a714, extended with a few more block types.\n  \"smgen\": \"1.0\",\n  \"requires\": [\"core\", \"presets:study\", \"graphics:auto\"],\n  \"meta\": { \"title\": \"Respiration \u2014 Cram\", \"subject\": \"Biology\", \"created\": \"2026-11-27T10:00:00Z\",\n            \"sources\": [{\"id\":\"S1\",\"label\":\"Campbell ch.9\",\"pages\":\"160-178\"}] },\n  \"theme\": { \"preset\": \"cram\" },\n  \"page\": { \"size\": \"a4\", \"margins\": \"10mm\", \"columns\": 3, \"gutter\": \"4mm\",\n            \"header\": { \"left\": \"{{meta.title}}\", \"right\": \"{{meta.subject}}\" },\n            \"footer\": { \"center\": \"p. {{page}} / {{pages}}\" } },\n  \"fit\": { \"targetPages\": 1, \"onOverflow\": \"shrink\" },\n  \"answers\": { \"policy\": \"key\" },\n  \"defs\": { \"glossary\": { \"Krebs cycle\": \"Matrix pathway oxidising acetyl-CoA; yields NADH, FADH\u2082, 2 ATP\" } },\n  \"blocks\": [\n    { \"id\":\"obj\",\"type\":\"objectives\",\"layout\":{\"span\":\"full\",\"priority\":2},\n      \"items\":[{\"text\":\"Compare aerobic vs anaerobic ATP yield\",\"bloom\":\"analyze\"}] },\n    { \"id\":\"sum\",\"type\":\"summaryBox\",\"layout\":{\"span\":\"full\",\"keep\":\"together\"},\n      \"items\":[\"Glycolysis \u2192 cytosol, net **2 ATP**\",\"[[Krebs cycle]] \u2192 matrix, 2 ATP\",\"ETC \u2192 cristae, ~26\u201328 ATP [S1]\"] },\n    { \"id\":\"tl1\",\"type\":\"timeline\",\"layout\":{\"span\":2,\"priority\":1},\n      \"orient\":\"h\",\"scale\":\"ordinal\",\n      \"events\":[{\"at\":\"1\",\"label\":\"Glycolysis\",\"text\":\"glucose \u2192 2 pyruvate\"},\n                {\"at\":\"2\",\"label\":\"Link\",\"text\":\"pyruvate \u2192 acetyl-CoA\"},\n                {\"at\":\"3\",\"label\":\"Krebs\",\"text\":\"2 ATP, 6 NADH\"},\n                {\"at\":\"4\",\"label\":\"ETC\",\"text\":\"O\u2082 final acceptor\"}] },\n    { \"id\":\"f1\",\"type\":\"formulaCard\",\"layout\":{\"region\":\"side\"},\n      \"math\":\"\\\\Delta G = \\\\Delta H - T\\\\Delta S\",\n      \"vars\":[{\"sym\":\"T\",\"meaning\":\"temperature\",\"unit\":\"K\"}],\n      \"pitfall\":\"T in kelvin, not \u00b0C\" },\n    { \"id\":\"cmp\",\"type\":\"comparison\",\"layout\":{\"span\":2},\n      \"cols\":[\"Aerobic\",\"Anaerobic\"],\n      \"rows\":[{\"feature\":\"O\u2082 needed\",\"values\":[\"check\",\"cross\"]},\n              {\"feature\":\"ATP / glucose\",\"values\":[\"~30\u201332\",\"2\"]},\n              {\"feature\":\"End products\",\"values\":[\"CO\u2082 + H\u2082O\",\"lactate / ethanol\"]}] },\n    { \"id\":\"ch\",\"type\":\"chart\",\"kind\":\"bar\",\"title\":\"ATP per glucose\",\"layout\":{\"priority\":3},\n      \"data\":{\"labels\":[\"Glycolysis\",\"Krebs\",\"ETC\"],\"series\":[{\"name\":\"ATP\",\"values\":[2,2,28]}]} },\n    { \"id\":\"cz\",\"type\":\"cloze\",\"text\":\"The final electron acceptor is {{c1::oxygen}}; ATP synthase uses a {{c2::proton}} gradient.\",\n      \"answerSpace\":\"12mm\" },\n    { \"id\":\"q1\",\"type\":\"qa\",\"items\":[{\"q\":\"Where does glycolysis occur?\",\"a\":\"Cytosol\",\"marks\":1},\n                                    {\"q\":\"Name the final electron acceptor.\",\"a\":\"Oxygen\",\"marks\":1}] },\n    { \"id\":\"flow\",\"type\":\"graph\",\"layout\":{\"priority\":4},\"nodes\":[\n        {\"id\":\"o\",\"label\":\"O\u2082 present?\",\"shape\":\"decision\"},{\"id\":\"a\",\"label\":\"Aerobic: Krebs + ETC\"},{\"id\":\"n\",\"label\":\"Anaerobic: fermentation\"}],\n      \"edges\":[{\"from\":\"o\",\"to\":\"a\",\"label\":\"yes\"},{\"from\":\"o\",\"to\":\"n\",\"label\":\"no\"}] },\n    { \"id\":\"trap\",\"type\":\"callout\",\"tone\":\"trap\",\"title\":\"Exam trap\",\n      \"text\":\"Substrate-level \u2260 oxidative phosphorylation.\" },\n    { \"type\":\"glossary\",\"layout\":{\"span\":\"full\",\"priority\":5},\"cols\":3 },\n    { \"type\":\"answerKey\",\"from\":\"auto\",\"placement\":\"last-page\" }\n  ]\n}\n";
+const $ = (id) => document.getElementById(id);
+$("src").value = SAMPLE.trim();
+let last = null;
+function opts() { return { fill: $("fill").checked, variants: $("v").value ? [$("v").value] : [] }; }
+function show(x) { $("out").textContent = typeof x === "string" ? x : JSON.stringify(x, null, 2); }
+function run(fn) { try { fn(); } catch (e) { show((e.errcode || "error") + ": " + e.message + "\n" + JSON.stringify(e.diagnostics || [], null, 2)); } }
+$("r").onclick = () => run(() => { const r = SMgen.mount("#view", SMgen.parse($("src").value), opts()); last = r; show("pages: " + r.pages + "  density: " + r.report.density + "  fit.used: " + r.report.fit.used); });
+$("d").onclick = () => run(() => { const r = SMgen.render(SMgen.parse($("src").value), opts()); SMgen.download(r.pdf, "sheet.pdf"); });
+$("l").onclick = () => run(() => show(SMgen.lint(SMgen.parse($("src").value)).diagnostics));
+$("f").onclick = () => run(() => show(SMgen.fit(SMgen.parse($("src").value), opts())));
+$("r").click();
+</script></body></html>

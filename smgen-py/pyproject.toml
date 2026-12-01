@@ -1,0 +1,13 @@
+[project]
+name = "smgen-sheets"
+version = "0.1.0"
+description = "SMgen: LLM-authored study-sheet IR -> validated, fitted, deterministic PDF"
+requires-python = ">=3.9"
+dependencies = ["reportlab>=4.0", "Pillow>=9.0"]
+[project.scripts]
+smgen = "smgen.cli:main"
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+[tool.setuptools]
+packages = ["smgen"]

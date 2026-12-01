@@ -1,0 +1,16 @@
+{
+  "name": "smgen-js",
+  "version": "0.1.0",
+  "description": "SMgen study-sheet IR -> deterministic PDF, in the browser",
+  "main": "smgen.js",
+  "module": "smgen.esm.js",
+  "browser": "smgen.min.js",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "fflate": "^0.8.2"
+  }
+}
