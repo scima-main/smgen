@@ -1,4 +1,4 @@
-/*! SMgen JS 1.0.0 — study-sheet IR -> deterministic PDF. Embeds a subset of DejaVu fonts (Bitstream Vera licence) and fflate (MIT). */
+/*! SMgen JS 0.1.0 — study-sheet IR -> deterministic PDF. Embeds a subset of DejaVu fonts (Bitstream Vera licence) and fflate (MIT). */
 var SMgen = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -67,7 +67,7 @@ var SMgen = (() => {
   }
   function deepEq(a, b) {
     if (a === b) return true;
-    if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x2, i2) => deepEq(x2, b[i2]));
+    if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => deepEq(x, b[i]));
     if (isObj(a)) {
       if (!isObj(b)) return false;
       const ka = Object.keys(a), kb = Object.keys(b);
@@ -75,26 +75,26 @@ var SMgen = (() => {
     }
     return false;
   }
-  function pyRound(x2, nd = 0) {
-    if (!Number.isFinite(x2)) return x2;
+  function pyRound(x, nd = 0) {
+    if (!Number.isFinite(x)) return x;
     if (nd === 0) {
-      const f2 = Math.floor(x2), d2 = x2 - f2;
+      const f2 = Math.floor(x), d2 = x - f2;
       if (d2 < 0.5) return f2;
       if (d2 > 0.5) return f2 + 1;
       return f2 % 2 === 0 ? f2 : f2 + 1;
     }
     const m = Math.pow(10, nd);
-    const y = x2 * m, f = Math.floor(y), d = y - f;
+    const y = x * m, f = Math.floor(y), d = y - f;
     let r;
     if (Math.abs(d - 0.5) < 1e-9) r = f % 2 === 0 ? f : f + 1;
     else r = Math.round(y);
     return r / m;
   }
-  var f1 = (x2, n = 1) => (Math.abs(x2) < 0.5 * Math.pow(10, -n) ? 0 : x2).toFixed(n);
-  function fmtG(x2, prec = 6) {
-    if (x2 === 0) return "0";
-    if (!Number.isFinite(x2)) return String(x2);
-    let s = x2.toPrecision(prec);
+  var f1 = (x, n = 1) => (Math.abs(x) < 0.5 * Math.pow(10, -n) ? 0 : x).toFixed(n);
+  function fmtG(x, prec = 6) {
+    if (x === 0) return "0";
+    if (!Number.isFinite(x)) return String(x);
+    let s = x.toPrecision(prec);
     if (s.indexOf("e") >= 0) {
       let [m, e] = s.split("e");
       if (m.indexOf(".") >= 0) m = m.replace(/0+$/, "").replace(/\.$/, "");
@@ -106,8 +106,8 @@ var SMgen = (() => {
   }
   var pyStr = (v) => v === null || v === void 0 ? "None" : v === true ? "True" : v === false ? "False" : String(v);
   var escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  var splitWs = (s) => String(s).split(/\s+/).filter((x2) => x2.length);
-  var sum = (a) => a.reduce((x2, y) => x2 + y, 0);
+  var splitWs = (s) => String(s).split(/\s+/).filter((x) => x.length);
+  var sum = (a) => a.reduce((x, y) => x + y, 0);
   var maxOf = (a, d) => a.length ? Math.max(...a) : d;
   var minOf = (a, d) => a.length ? Math.min(...a) : d;
   function cmp(a, b) {
@@ -115,17 +115,17 @@ var SMgen = (() => {
   }
   function cmpKey(a, b) {
     if (!Array.isArray(a)) return cmp(a, b);
-    for (let i2 = 0; i2 < Math.min(a.length, b.length); i2++) {
-      const c = cmp(a[i2], b[i2]);
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      const c = cmp(a[i], b[i]);
       if (c) return c;
     }
     return a.length - b.length;
   }
   var sortedBy = (arr, key, reverse = false) => {
-    const dec = arr.map((v, i2) => [key(v), i2, v]);
-    dec.sort((x2, y) => {
-      const c = cmpKey(x2[0], y[0]);
-      return c ? reverse ? -c : c : x2[1] - y[1];
+    const dec = arr.map((v, i) => [key(v), i, v]);
+    dec.sort((x, y) => {
+      const c = cmpKey(x[0], y[0]);
+      return c ? reverse ? -c : c : x[1] - y[1];
     });
     return dec.map((d) => d[2]);
   };
@@ -142,14 +142,14 @@ var SMgen = (() => {
   };
   function longestMatch(a, b, alo, ahi, blo, bhi, b2j) {
     let besti = alo, bestj = blo, bestsize = 0, j2len = {};
-    for (let i2 = alo; i2 < ahi; i2++) {
+    for (let i = alo; i < ahi; i++) {
       const nj2 = {};
-      for (const j of b2j[a[i2]] || []) {
+      for (const j of b2j[a[i]] || []) {
         if (j < blo) continue;
         if (j >= bhi) break;
         const k = nj2[j] = (j2len[j - 1] || 0) + 1;
         if (k > bestsize) {
-          besti = i2 - k + 1;
+          besti = i - k + 1;
           bestj = j - k + 1;
           bestsize = k;
         }
@@ -170,11 +170,11 @@ var SMgen = (() => {
     const queue = [[0, a.length, 0, b.length]], out = [];
     while (queue.length) {
       const [alo, ahi, blo, bhi] = queue.pop();
-      const [i2, j, k] = longestMatch(a, b, alo, ahi, blo, bhi, b2j);
+      const [i, j, k] = longestMatch(a, b, alo, ahi, blo, bhi, b2j);
       if (k) {
-        out.push([i2, j, k]);
-        if (alo < i2 && blo < j) queue.push([alo, i2, blo, j]);
-        if (i2 + k < ahi && j + k < bhi) queue.push([i2 + k, ahi, j + k, bhi]);
+        out.push([i, j, k]);
+        if (alo < i && blo < j) queue.push([alo, i, blo, j]);
+        if (i + k < ahi && j + k < bhi) queue.push([i + k, ahi, j + k, bhi]);
       }
     }
     return out.reduce((s, m) => s + m[2], 0);
@@ -185,9 +185,9 @@ var SMgen = (() => {
   }
   function getCloseMatches(word, possibilities, n = 1, cutoff = 0.6) {
     const res = [];
-    for (const x2 of possibilities) {
-      const r = ratio(x2, word);
-      if (r >= cutoff) res.push([r, x2]);
+    for (const x of possibilities) {
+      const r = ratio(x, word);
+      if (r >= cutoff) res.push([r, x]);
     }
     res.sort((p, q) => q[0] - p[0] || (p[1] < q[1] ? 1 : p[1] > q[1] ? -1 : 0));
     return res.slice(0, n).map((p) => p[1]);
@@ -205,16 +205,16 @@ var SMgen = (() => {
     dv.setUint32(nb - 8, Math.floor(l * 8 / 4294967296));
     dv.setUint32(nb - 4, l * 8 >>> 0);
     const H = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
-    const w = new Uint32Array(64), rotr = (x2, n) => x2 >>> n | x2 << 32 - n;
+    const w = new Uint32Array(64), rotr = (x, n) => x >>> n | x << 32 - n;
     for (let o = 0; o < nb; o += 64) {
-      for (let i2 = 0; i2 < 16; i2++) w[i2] = dv.getUint32(o + i2 * 4);
-      for (let i2 = 16; i2 < 64; i2++) {
-        const s0 = rotr(w[i2 - 15], 7) ^ rotr(w[i2 - 15], 18) ^ w[i2 - 15] >>> 3, s1 = rotr(w[i2 - 2], 17) ^ rotr(w[i2 - 2], 19) ^ w[i2 - 2] >>> 10;
-        w[i2] = w[i2 - 16] + s0 + w[i2 - 7] + s1 >>> 0;
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ w[i - 15] >>> 3, s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ w[i - 2] >>> 10;
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1 >>> 0;
       }
       let [a, b, c, d, e, f, g, h] = H;
-      for (let i2 = 0; i2 < 64; i2++) {
-        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25), ch = e & f ^ ~e & g, t1 = h + S1 + ch + K[i2] + w[i2] >>> 0;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25), ch = e & f ^ ~e & g, t1 = h + S1 + ch + K[i] + w[i] >>> 0;
         const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22), mj = a & b ^ a & c ^ b & c, t2 = S0 + mj >>> 0;
         h = g;
         g = f;
@@ -234,7 +234,7 @@ var SMgen = (() => {
       H[6] += g;
       H[7] += h;
     }
-    return [...H].map((x2) => x2.toString(16).padStart(8, "0")).join("");
+    return [...H].map((x) => x.toString(16).padStart(8, "0")).join("");
   }
   var PyRandom = class {
     constructor(seed = 0) {
@@ -252,34 +252,34 @@ var SMgen = (() => {
     _initGenrand(s) {
       const mt = this.mt;
       mt[0] = s >>> 0;
-      for (let i2 = 1; i2 < 624; i2++) {
-        const p = mt[i2 - 1] ^ mt[i2 - 1] >>> 30;
-        mt[i2] = Math.imul(1812433253, p) + i2 >>> 0;
+      for (let i = 1; i < 624; i++) {
+        const p = mt[i - 1] ^ mt[i - 1] >>> 30;
+        mt[i] = Math.imul(1812433253, p) + i >>> 0;
       }
       this.idx = 624;
     }
     _initByArray(key) {
       this._initGenrand(19650218);
       const mt = this.mt;
-      let i2 = 1, j = 0, k = Math.max(624, key.length);
+      let i = 1, j = 0, k = Math.max(624, key.length);
       for (; k; k--) {
-        const p = mt[i2 - 1] ^ mt[i2 - 1] >>> 30;
-        mt[i2] = (mt[i2] ^ Math.imul(p, 1664525)) + key[j] + j >>> 0;
-        i2++;
+        const p = mt[i - 1] ^ mt[i - 1] >>> 30;
+        mt[i] = (mt[i] ^ Math.imul(p, 1664525)) + key[j] + j >>> 0;
+        i++;
         j++;
-        if (i2 >= 624) {
+        if (i >= 624) {
           mt[0] = mt[623];
-          i2 = 1;
+          i = 1;
         }
         if (j >= key.length) j = 0;
       }
       for (k = 623; k; k--) {
-        const p = mt[i2 - 1] ^ mt[i2 - 1] >>> 30;
-        mt[i2] = (mt[i2] ^ Math.imul(p, 1566083941)) - i2 >>> 0;
-        i2++;
-        if (i2 >= 624) {
+        const p = mt[i - 1] ^ mt[i - 1] >>> 30;
+        mt[i] = (mt[i] ^ Math.imul(p, 1566083941)) - i >>> 0;
+        i++;
+        if (i >= 624) {
           mt[0] = mt[623];
-          i2 = 1;
+          i = 1;
         }
       }
       mt[0] = 2147483648;
@@ -321,12 +321,12 @@ var SMgen = (() => {
       while (r >= n) r = this._getrandbits(k);
       return r;
     }
-    shuffle(x2) {
-      for (let i2 = x2.length - 1; i2 >= 1; i2--) {
-        const j = this._randbelow(i2 + 1);
-        const t = x2[i2];
-        x2[i2] = x2[j];
-        x2[j] = t;
+    shuffle(x) {
+      for (let i = x.length - 1; i >= 1; i--) {
+        const j = this._randbelow(i + 1);
+        const t = x[i];
+        x[i] = x[j];
+        x[j] = t;
       }
     }
   };
@@ -368,20 +368,20 @@ var SMgen = (() => {
     } catch (e) {
     }
     const toks = [];
-    let i2 = 0;
+    let i = 0;
     const n = text.length;
-    while (i2 < n) {
-      const ch = text[i2];
-      if (/\s/.test(ch)) i2++;
-      else if (text.startsWith("//", i2)) {
-        const j = text.indexOf("\n", i2);
-        i2 = j < 0 ? n : j;
-      } else if (text.startsWith("/*", i2)) {
-        const j = text.indexOf("*/", i2 + 2);
-        i2 = j < 0 ? n : j + 2;
+    while (i < n) {
+      const ch = text[i];
+      if (/\s/.test(ch)) i++;
+      else if (text.startsWith("//", i)) {
+        const j = text.indexOf("\n", i);
+        i = j < 0 ? n : j;
+      } else if (text.startsWith("/*", i)) {
+        const j = text.indexOf("*/", i + 2);
+        i = j < 0 ? n : j + 2;
       } else if (ch === '"' || ch === "'") {
         const q = ch;
-        let j = i2 + 1;
+        let j = i + 1;
         const buf = [];
         while (j < n && text[j] !== q) {
           if (text[j] === "\\" && j + 1 < n) {
@@ -395,16 +395,16 @@ var SMgen = (() => {
         let raw = buf.join("");
         if (q === "'") raw = raw.replace(/\\'/g, "'").replace(/"/g, '\\"');
         toks.push('"' + raw + '"');
-        i2 = j + 1;
+        i = j + 1;
       } else if ("{}[]:,".indexOf(ch) >= 0) {
         toks.push(ch);
-        i2++;
+        i++;
       } else {
-        WORD.lastIndex = i2;
+        WORD.lastIndex = i;
         const m = WORD.exec(text);
-        if (!m) throw new Error("unexpected character " + JSON.stringify(ch) + " at " + i2);
+        if (!m) throw new Error("unexpected character " + JSON.stringify(ch) + " at " + i);
         toks.push(m[0]);
-        i2 = WORD.lastIndex;
+        i = WORD.lastIndex;
       }
     }
     const out = [];
@@ -426,7 +426,7 @@ var SMgen = (() => {
   function b64decode(s) {
     const bin = atob(s);
     const u = new Uint8Array(bin.length);
-    for (let i2 = 0; i2 < bin.length; i2++) u[i2] = bin.charCodeAt(i2);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     return u;
   }
 
@@ -467,19 +467,19 @@ var SMgen = (() => {
     if (isNum(v)) return v * MM;
     const m = LEN.exec(String(v));
     if (!m) return dflt2;
-    const x2 = parseFloat(m[1]), u = (m[2] || "mm").toLowerCase();
-    if (u === "mm") return x2 * MM;
-    if (u === "cm") return x2 * 10 * MM;
-    if (u === "in") return x2 * 72;
-    if (u === "pt" || u === "px") return x2;
-    if (u === "em") return x2 * em;
-    if (u === "%") return (pct || 0) * x2 / 100;
-    if (u === "fr") return x2;
+    const x = parseFloat(m[1]), u = (m[2] || "mm").toLowerCase();
+    if (u === "mm") return x * MM;
+    if (u === "cm") return x * 10 * MM;
+    if (u === "in") return x * 72;
+    if (u === "pt" || u === "px") return x;
+    if (u === "em") return x * em;
+    if (u === "%") return (pct || 0) * x / 100;
+    if (u === "fr") return x;
     return dflt2;
   }
   function ptrSplit(p) {
     if (p === "" || p === "/") return [];
-    return p.replace(/^\/+/, "").split("/").map((x2) => x2.replace(/~1/g, "/").replace(/~0/g, "~"));
+    return p.replace(/^\/+/, "").split("/").map((x) => x.replace(/~1/g, "/").replace(/~0/g, "~"));
   }
   function ptrGet(doc, p) {
     let cur = doc;
@@ -488,10 +488,10 @@ var SMgen = (() => {
   }
   function* walkBlocks(blocks, base = "/blocks", depth = 1) {
     if (!Array.isArray(blocks)) return;
-    for (let i2 = 0; i2 < blocks.length; i2++) {
-      const b = blocks[i2];
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
       if (!isObj(b)) continue;
-      const p = base + "/" + i2;
+      const p = base + "/" + i;
       yield [p, b, depth];
       if (Array.isArray(b.children)) yield* walkBlocks(b.children, p + "/children", depth + 1);
     }
@@ -554,25 +554,25 @@ var SMgen = (() => {
       if (Array.isArray(par)) {
         if (k === "-") par.push(val);
         else {
-          const i2 = parseInt(k, 10);
-          if (!(i2 >= 0 && i2 <= par.length)) throw new Error("index out of range");
-          par.splice(i2, 0, val);
+          const i = parseInt(k, 10);
+          if (!(i >= 0 && i <= par.length)) throw new Error("index out of range");
+          par.splice(i, 0, val);
         }
       } else par[k] = val;
     } else if (kind === "replace") {
       if (Array.isArray(par)) {
-        const i2 = parseInt(k, 10);
-        if (!(i2 >= 0 && i2 < par.length)) throw new Error("index out of range");
-        par[i2] = val;
+        const i = parseInt(k, 10);
+        if (!(i >= 0 && i < par.length)) throw new Error("index out of range");
+        par[i] = val;
       } else {
         if (!has(par, k)) throw new Error("KeyError " + k);
         par[k] = val;
       }
     } else if (kind === "remove") {
       if (Array.isArray(par)) {
-        const i2 = parseInt(k, 10);
-        if (!(i2 >= 0 && i2 < par.length)) throw new Error("index out of range");
-        par.splice(i2, 1);
+        const i = parseInt(k, 10);
+        if (!(i >= 0 && i < par.length)) throw new Error("index out of range");
+        par.splice(i, 1);
       } else {
         if (!has(par, k)) throw new Error("KeyError " + k);
         delete par[k];
@@ -617,13 +617,13 @@ var SMgen = (() => {
   function parseCsv(text) {
     const rows = [];
     let row = [], cur = "", q = false;
-    for (let i2 = 0; i2 < text.length; i2++) {
-      const c = text[i2];
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
       if (q) {
         if (c === '"') {
-          if (text[i2 + 1] === '"') {
+          if (text[i + 1] === '"') {
             cur += '"';
-            i2++;
+            i++;
           } else q = false;
         } else cur += c;
       } else if (c === '"') q = true;
@@ -631,7 +631,7 @@ var SMgen = (() => {
         row.push(cur);
         cur = "";
       } else if (c === "\n" || c === "\r") {
-        if (c === "\r" && text[i2 + 1] === "\n") i2++;
+        if (c === "\r" && text[i + 1] === "\n") i++;
         row.push(cur);
         cur = "";
         rows.push(row);
@@ -647,8 +647,8 @@ var SMgen = (() => {
     const head = nonEmpty[0];
     return nonEmpty.slice(1).map((r) => {
       const o = {};
-      head.forEach((h, i2) => {
-        o[h] = i2 < r.length ? r[i2] : "";
+      head.forEach((h, i) => {
+        o[h] = i < r.length ? r[i] : "";
       });
       return o;
     });
@@ -736,7 +736,7 @@ var SMgen = (() => {
   var BLK = ["block"];
   var INTR = (lo, hi) => ["int", lo, hi];
   var E = (...v) => ["enum", v];
-  var L = (i2) => ["list", i2];
+  var L = (i) => ["list", i];
   var O = (fields, req = [], open = false) => ["obj", fields, req, open];
   var OO = (...s) => ["oneof", s];
   var INODE = O({ t: E("text", "term", "math", "code", "br"), s: STR, marks: L(E("b", "i", "s", "mark", "sub", "sup", "u")), token: STR }, ["t"]);
@@ -896,7 +896,7 @@ var SMgen = (() => {
   function pipe(s, keys) {
     const parts = [];
     let rest = s;
-    for (let i2 = 0; i2 < keys.length - 1; i2++) {
+    for (let i = 0; i < keys.length - 1; i++) {
       const k = rest.indexOf(" | ");
       if (k < 0) break;
       parts.push(rest.slice(0, k).trim());
@@ -905,8 +905,8 @@ var SMgen = (() => {
     parts.push(rest.trim());
     if (parts.length < 2) return s;
     const o = {};
-    parts.forEach((p, i2) => {
-      o[keys[i2]] = p;
+    parts.forEach((p, i) => {
+      o[keys[i]] = p;
     });
     return o;
   }
@@ -925,7 +925,7 @@ var SMgen = (() => {
     const t = b.type;
     if (has(PIPE, t) && Array.isArray(b[PIPE[t][0]])) {
       const [f, keys] = PIPE[t];
-      b[f] = b[f].map((x2) => isStr(x2) ? pipe(x2, keys) : x2);
+      b[f] = b[f].map((x) => isStr(x) ? pipe(x, keys) : x);
     }
     if (t === "comparison" && Array.isArray(b.rows)) b.rows = b.rows.map((r) => Array.isArray(r) && r.length ? { feature: r[0], values: r.slice(1) } : r);
     if (isStr(b.layout)) b.layout = { mode: b.layout };
@@ -941,9 +941,9 @@ var SMgen = (() => {
   function canonicalize(doc) {
     return canon(normalize(doc), true);
   }
-  var looksBlock = (x2) => isObj(x2) && isStr(x2.type) && has(FIELDS, x2.type);
+  var looksBlock = (x) => isObj(x) && isStr(x.type) && has(FIELDS, x.type);
   function canon(v, top = false) {
-    if (Array.isArray(v)) return v.map((x2) => canon(x2));
+    if (Array.isArray(v)) return v.map((x) => canon(x));
     if (!isObj(v)) return v;
     let keys;
     if (top) keys = DOC_ORDER.filter((k) => has(v, k)).concat(Object.keys(v).filter((k) => !DOC_ORDER.includes(k)).sort());
@@ -977,7 +977,7 @@ var SMgen = (() => {
     if (v === true) return "True";
     if (v === false) return "False";
     if (Array.isArray(v)) return "[" + v.map(pyRepr).join(", ") + "]";
-    if (isObj(v)) return "{" + Object.entries(v).map(([k, x2]) => pyRepr(k) + ": " + pyRepr(x2)).join(", ") + "}";
+    if (isObj(v)) return "{" + Object.entries(v).map(([k, x]) => pyRepr(k) + ": " + pyRepr(x)).join(", ") + "}";
     return String(v);
   }
   function check(desc, val, path, out, cx, depth = 1) {
@@ -1003,7 +1003,7 @@ var SMgen = (() => {
       if (!desc[1].includes(val)) {
         const near = getCloseMatches(String(val), desc[1].map(String), 1);
         const d = D("E_ENUM", path, pyRepr(val) + " not in " + pyRepr(desc[1]));
-        if (near.length) d.fix = { op: "replace", path, value: desc[1].find((x2) => String(x2) === near[0]) };
+        if (near.length) d.fix = { op: "replace", path, value: desc[1].find((x) => String(x) === near[0]) };
         out.push(d);
       }
     } else if (k === "list") {
@@ -1011,7 +1011,7 @@ var SMgen = (() => {
         out.push(D("E_TYPE", path, "expected array, got " + tname(val)));
         return;
       }
-      val.forEach((x2, i2) => check(desc[1], x2, path + "/" + i2, out, cx, depth));
+      val.forEach((x, i) => check(desc[1], x, path + "/" + i, out, cx, depth));
     } else if (k === "oneof") {
       for (const s of desc[1]) {
         const sub = [];
@@ -1081,7 +1081,7 @@ var SMgen = (() => {
             out.push(D("E_TYPE", path + "/children", "expected array"));
             continue;
           }
-          v.forEach((c, i2) => checkBlock(c, path + "/children/" + i2, out, cx, depth + 1));
+          v.forEach((c, i) => checkBlock(c, path + "/children/" + i, out, cx, depth + 1));
         } else check(fields[key], v, path + "/" + key, out, cx, depth);
       } else if (key.startsWith("x-")) continue;
       else unknownKey(fields, key, b, path, " on " + t, cx, out);
@@ -1161,17 +1161,17 @@ var SMgen = (() => {
       if (ks.length !== 1) return [D("E_WHEN_EXPR", path, "expression objects need exactly one operator")];
       const op = ks[0], args = e[op];
       if (!OPS.has(op)) return [D("E_WHEN_EXPR", path, "unsupported operator '" + op + "' (allowed: " + [...OPS].sort().join(", ") + ")")];
-      (Array.isArray(args) ? args : [args]).forEach((a, i2) => {
-        if (op !== "var") errs = errs.concat(exprErrors(a, path + "/" + op + "/" + i2));
+      (Array.isArray(args) ? args : [args]).forEach((a, i) => {
+        if (op !== "var") errs = errs.concat(exprErrors(a, path + "/" + op + "/" + i));
       });
-    } else if (Array.isArray(e)) e.forEach((a, i2) => {
-      errs = errs.concat(exprErrors(a, path + "/" + i2));
+    } else if (Array.isArray(e)) e.forEach((a, i) => {
+      errs = errs.concat(exprErrors(a, path + "/" + i));
     });
     return errs;
   }
-  var truthy = (x2) => !(x2 === null || x2 === void 0 || x2 === false || x2 === 0 || x2 === "" || Array.isArray(x2) && !x2.length || isObj(x2) && !Object.keys(x2).length);
+  var truthy = (x) => !(x === null || x === void 0 || x === false || x === 0 || x === "" || Array.isArray(x) && !x.length || isObj(x) && !Object.keys(x).length);
   function exprEval(e, data) {
-    if (Array.isArray(e)) return e.map((x2) => exprEval(x2, data));
+    if (Array.isArray(e)) return e.map((x) => exprEval(x, data));
     if (!isObj(e)) return e;
     const op = Object.keys(e)[0];
     let args = e[op];
@@ -1186,26 +1186,26 @@ var SMgen = (() => {
       return cur;
     }
     if (op === "if") {
-      for (let i2 = 0; i2 < args.length - 1; i2 += 2) if (truthy(exprEval(args[i2], data))) return exprEval(args[i2 + 1], data);
+      for (let i = 0; i < args.length - 1; i += 2) if (truthy(exprEval(args[i], data))) return exprEval(args[i + 1], data);
       return args.length % 2 ? exprEval(args[args.length - 1], data) : null;
     }
     if (op === "and") {
       let r = true;
-      for (const x2 of args) {
-        r = exprEval(x2, data);
+      for (const x of args) {
+        r = exprEval(x, data);
         if (!truthy(r)) return r;
       }
       return r;
     }
     if (op === "or") {
       let r = false;
-      for (const x2 of args) {
-        r = exprEval(x2, data);
+      for (const x of args) {
+        r = exprEval(x, data);
         if (truthy(r)) return r;
       }
       return r;
     }
-    const v = args.map((x2) => exprEval(x2, data));
+    const v = args.map((x) => exprEval(x, data));
     try {
       switch (op) {
         case "==":
@@ -1277,7 +1277,7 @@ var SMgen = (() => {
   function hexToRgb(h) {
     h = h.replace(/^#/, "");
     if (h.length === 3) h = [...h].map((c) => c + c).join("");
-    return [0, 2, 4].map((i2) => parseInt(h.slice(i2, i2 + 2), 16) / 255);
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   }
   function rgbToHex(rgb) {
     return "#" + rgb.map((c) => Math.max(0, Math.min(255, pyRound(c * 255))).toString(16).padStart(2, "0")).join("");
@@ -1293,12 +1293,12 @@ var SMgen = (() => {
   }
   function mix(h1, h2, t) {
     const a = hexToRgb(h1), b = hexToRgb(h2);
-    return rgbToHex(a.map((x2, i2) => x2 * (1 - t) + b[i2] * t));
+    return rgbToHex(a.map((x, i) => x * (1 - t) + b[i] * t));
   }
   function darkenToContrast(fg, bg, need) {
     const target = lum(hexToRgb(bg)) > 0.4 ? "#000000" : "#ffffff";
-    for (let i2 = 1; i2 <= 20; i2++) {
-      const c = mix(fg, target, i2 / 20);
+    for (let i = 1; i <= 20; i++) {
+      const c = mix(fg, target, i / 20);
       if (contrast(c, bg) >= need) return c;
     }
     return target;
@@ -1356,8 +1356,8 @@ var SMgen = (() => {
         let g = pyRound(Math.pow(l, 1 / 2.2) * 255);
         if (["accent", "ok", "warn", "danger"].includes(k)) g = Math.min(g, 70);
         if (k === "muted") g = Math.min(g, 85);
-        const x2 = g.toString(16).padStart(2, "0");
-        out[k] = "#" + x2 + x2 + x2;
+        const x = g.toString(16).padStart(2, "0");
+        out[k] = "#" + x + x + x;
       }
       out.paper = "#ffffff";
       out.ink = "#111111";
@@ -1449,13 +1449,13 @@ var SMgen = (() => {
   var tdest = (term) => "t_" + plain(term).toLowerCase().replace(/[^\w]+/g, "_").replace(/^_+|_+$/g, "");
   function texToMarkup(s, errs = null, env = null) {
     const out = [];
-    let i2 = 0;
+    let i = 0;
     const n = s.length;
-    const group = (i3) => {
-      while (i3 < n && s[i3] === " ") i3++;
-      if (i3 >= n) return ["", i3];
-      if (s[i3] === "{") {
-        let depth = 0, j = i3;
+    const group = (i2) => {
+      while (i2 < n && s[i2] === " ") i2++;
+      if (i2 >= n) return ["", i2];
+      if (s[i2] === "{") {
+        let depth = 0, j = i2;
         while (j < n) {
           if (s[j] === "{") depth++;
           else if (s[j] === "}") {
@@ -1464,26 +1464,26 @@ var SMgen = (() => {
           }
           j++;
         }
-        return [s.slice(i3 + 1, j), j + 1];
+        return [s.slice(i2 + 1, j), j + 1];
       }
-      if (s[i3] === "\\") {
-        const m = /^\\([A-Za-z]+|[\s\S])/.exec(s.slice(i3));
-        return [m[0], i3 + m[0].length];
+      if (s[i2] === "\\") {
+        const m = /^\\([A-Za-z]+|[\s\S])/.exec(s.slice(i2));
+        return [m[0], i2 + m[0].length];
       }
-      return [s[i3], i3 + 1];
+      return [s[i2], i2 + 1];
     };
     const wrap = (t, raw) => /^[\w.]+$/.test(raw.trim()) ? t : "(" + t + ")";
-    while (i2 < n) {
-      const ch = s[i2];
+    while (i < n) {
+      const ch = s[i];
       if (ch === "\\") {
-        const m = /^\\([A-Za-z]+|[\s\S])/.exec(s.slice(i2));
+        const m = /^\\([A-Za-z]+|[\s\S])/.exec(s.slice(i));
         const cmd = m[1];
-        i2 += m[0].length;
-        if (/[A-Za-z]/.test(cmd[0])) while (i2 < n && s[i2] === " ") i2++;
+        i += m[0].length;
+        if (/[A-Za-z]/.test(cmd[0])) while (i < n && s[i] === " ") i++;
         if (cmd === "frac" || cmd === "dfrac" || cmd === "tfrac") {
           let a, b;
-          [a, i2] = group(i2);
-          [b, i2] = group(i2);
+          [a, i] = group(i);
+          [b, i] = group(i);
           const vf = { "1,2": "½", "1,3": "⅓", "2,3": "⅔", "1,4": "¼", "3,4": "¾" }[a.trim() + "," + b.trim()];
           if (vf) {
             out.push(vf);
@@ -1493,26 +1493,26 @@ var SMgen = (() => {
           out.push(wrap(pa, a) + "/" + wrap(pb, b));
         } else if (cmd === "eqref") {
           let a;
-          [a, i2] = group(i2);
+          [a, i] = group(i);
           out.push(env ? env.eq_markup(a.trim()) : "(" + esc(a) + ")");
         } else if (cmd === "sqrt") {
           let a;
-          [a, i2] = group(i2);
+          [a, i] = group(i);
           out.push("√(" + texToMarkup(a, errs, env) + ")");
         } else if (TEXT.includes(cmd)) {
           let a;
-          [a, i2] = group(i2);
+          [a, i] = group(i);
           out.push(esc(a));
         } else if (BOLD.includes(cmd)) {
           let a;
-          [a, i2] = group(i2);
+          [a, i] = group(i);
           out.push("<b>" + texToMarkup(a, errs, env) + "</b>");
         } else if (["overline", "bar", "hat", "vec", "dot"].includes(cmd)) {
           let a;
-          [a, i2] = group(i2);
+          [a, i] = group(i);
           out.push(texToMarkup(a, errs, env) + { overline: "̄", bar: "̄", hat: "̂", vec: "⃗", dot: "̇" }[cmd]);
         } else if (cmd === "left" || cmd === "right") {
-          if (i2 < n && s[i2] === ".") i2++;
+          if (i < n && s[i] === ".") i++;
         } else if (has(GREEK, cmd)) out.push(GREEK[cmd]);
         else if (has(SYM, cmd)) out.push(SYM[cmd]);
         else if ([",", ";", ":", "!", " ", "quad", "qquad", "\\"].includes(cmd)) out.push(" ");
@@ -1523,20 +1523,20 @@ var SMgen = (() => {
         }
       } else if (ch === "^" || ch === "_") {
         let a;
-        [a, i2] = group(i2 + 1);
+        [a, i] = group(i + 1);
         const tag = ch === "^" ? "super" : "sub";
         out.push("<" + tag + ">" + texToMarkup(a, errs, env) + "</" + tag + ">");
       } else if (ch === "{") {
         let a;
-        [a, i2] = group(i2);
+        [a, i] = group(i);
         out.push(texToMarkup(a, errs, env));
-      } else if (ch === "}") i2++;
+      } else if (ch === "}") i++;
       else if (ch === "~") {
         out.push(" ");
-        i2++;
+        i++;
       } else {
         out.push(esc(ch));
-        i2++;
+        i++;
       }
     }
     return out.join("");
@@ -1606,8 +1606,8 @@ var SMgen = (() => {
     if (Array.isArray(text)) text = inlineToMd(text);
     let s = text === null || text === void 0 ? "" : String(text);
     const store = [];
-    const hold = (x2) => {
-      store.push(x2);
+    const hold = (x) => {
+      store.push(x);
       return String.fromCharCode(PH0 + store.length - 1);
     };
     s = s.replace(/(?<!\\)`([^`\n]+)`/g, (m, a) => hold('<font name="' + monoFont + '" backColor="' + th.hex("muted.soft") + '">' + esc(a) + "</font>"));
@@ -1680,14 +1680,14 @@ var SMgen = (() => {
   var NET_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
   function* strs(v, path) {
     if (isStr(v)) yield [path, v];
-    else if (Array.isArray(v)) for (let i2 = 0; i2 < v.length; i2++) yield* strs(v[i2], path + "/" + i2);
-    else if (isObj(v)) for (const [k, x2] of Object.entries(v)) {
+    else if (Array.isArray(v)) for (let i = 0; i < v.length; i++) yield* strs(v[i], path + "/" + i);
+    else if (isObj(v)) for (const [k, x] of Object.entries(v)) {
       if (["children", "style", "layout", "when", "id", "type", "asset", "dataRef", "over", "url", "ref"].includes(k)) continue;
-      yield* strs(x2, path + "/" + k);
+      yield* strs(x, path + "/" + k);
     }
   }
   function tokenOk(t) {
-    const s = String(t), i2 = s.indexOf("."), base = i2 < 0 ? s : s.slice(0, i2), mod = i2 < 0 ? "" : s.slice(i2 + 1);
+    const s = String(t), i = s.indexOf("."), base = i < 0 ? s : s.slice(0, i), mod = i < 0 ? "" : s.slice(i + 1);
     return TOKENS.has(base) && ["", "soft", "mid"].includes(mod);
   }
   function nearestToken(hexv, pal = BASE_PAL) {
@@ -1698,7 +1698,7 @@ var SMgen = (() => {
     } catch (e) {
       return "ink";
     }
-    return minBy(Object.entries(pal).map(([k, v]) => [hexToRgb(v).reduce((s, b, i2) => s + (r[i2] - b) ** 2, 0), k]), (x2) => x2)[1];
+    return minBy(Object.entries(pal).map(([k, v]) => [hexToRgb(v).reduce((s, b, i) => s + (r[i] - b) ** 2, 0), k]), (x) => x)[1];
   }
   function lint(project, profile = "default", coverage2 = null) {
     let out = [];
@@ -1718,7 +1718,7 @@ var SMgen = (() => {
     }
     const comps = (doc.defs || {}).components || {}, c0 = (doc.page || {}).columns, N = c0 === "auto" || c0 === void 0 ? c0 === void 0 ? 1 : 3 : parseInt(c0, 10);
     const order = blocks.map(([, b]) => b), typesById = {};
-    for (const x2 of order) typesById[x2.id] = x2.type;
+    for (const x of order) typesById[x.id] = x.type;
     blocks.forEach(([ptr, b, depth], k) => {
       const t = b.type;
       if (!has(FIELDS, t)) return;
@@ -1732,7 +1732,7 @@ var SMgen = (() => {
         for (const m of s.matchAll(EQREF_RE)) if (!["formula", "formulaCard"].includes(typesById[m[1]])) out.push(D("E_REF_UNRESOLVED", p, "\\eqref{" + m[1] + "}: no formula/formulaCard with that id", "error", { pointer: "\\eqref{" + m[1] + "}" }));
         for (const m of s.matchAll(REF_RE)) {
           if (m[1] === "eq" && has(typesById, m[2]) && !["formula", "formulaCard"].includes(typesById[m[2]])) out.push(D("E_REF_UNRESOLVED", p, "@eq(" + m[2] + ") points at a " + typesById[m[2]] + ", not a formula", "error", { pointer: m[0] }));
-          if (!has(ids, m[2]) && !order.some((x2) => x2.id === m[2])) {
+          if (!has(ids, m[2]) && !order.some((x) => x.id === m[2])) {
             const near = getCloseMatches(m[2], Object.keys(ids), 1), d = D("E_REF_UNRESOLVED", p, "no block with id '" + m[2] + "'", "error", { pointer: m[0] });
             if (near.length) d.fix = { op: "replace", path: p, value: s.replace(m[0], "@" + m[1] + "(" + near[0] + ")") };
             out.push(d);
@@ -1740,14 +1740,14 @@ var SMgen = (() => {
         }
         for (const sp of mathSpans(s)) for (const e of texErrors(sp)) out.push(D("E_MATH_PARSE", p, "math: " + e, "error", { pointer: "$" + sp + "$" }));
       }
-      if (t === "formula") (b.uses || []).forEach((u, i2) => {
-        if (!has(ids, u) || !["formula", "formulaCard"].includes((order.find((x2) => x2.id === u) || {}).type)) out.push(D("E_REF_UNRESOLVED", ptr + "/uses/" + i2, "uses: no formula with id '" + u + "'"));
+      if (t === "formula") (b.uses || []).forEach((u, i) => {
+        if (!has(ids, u) || !["formula", "formulaCard"].includes((order.find((x) => x.id === u) || {}).type)) out.push(D("E_REF_UNRESOLVED", ptr + "/uses/" + i, "uses: no formula with id '" + u + "'"));
       });
-      if (t === "toc" && !order.some((x2) => x2.type === "heading" || x2.type === "section")) out.push(D("W_TOC_EMPTY", ptr, "toc block but the sheet has no headings or sections", "warn"));
+      if (t === "toc" && !order.some((x) => x.type === "heading" || x.type === "section")) out.push(D("W_TOC_EMPTY", ptr, "toc block but the sheet has no headings or sections", "warn"));
       if (["tree", "mindmap", "spider"].includes(t) && b.data !== void 0 && b.data !== null && !isObj(b.data) && !Array.isArray(b.data)) out.push(D("E_TYPE", ptr + "/data", "nested data must be an object or array"));
       if (t === "formula" || t === "formulaCard") for (const e of texErrors(b.math || "")) out.push(D("E_MATH_PARSE", ptr + "/math", "math: " + e));
-      if (t === "workedExample") (b.steps || []).forEach((s, i2) => {
-        for (const e of texErrors(s.math || "")) out.push(D("E_MATH_PARSE", ptr + "/steps/" + i2 + "/math", "math: " + e));
+      if (t === "workedExample") (b.steps || []).forEach((s, i) => {
+        for (const e of texErrors(s.math || "")) out.push(D("E_MATH_PARSE", ptr + "/steps/" + i + "/math", "math: " + e));
       });
       for (const key of ["fill", "stroke", "color", "tone"]) {
         const v = (b.style || {})[key];
@@ -1771,24 +1771,24 @@ var SMgen = (() => {
           return m ? parseFloat(m[0]) : null;
         });
         if (vals.some((v) => v === null)) out.push(D("W_TIMELINE_SCALE", ptr + "/scale", "non-numeric 'at' values with " + b.scale + " scale; falls back to ordinal", "warn", { fix: { op: "replace", path: ptr + "/scale", value: "ordinal" } }));
-        else if (vals.some((a, i2) => i2 + 1 < vals.length && a > vals[i2 + 1])) out.push(D("W_TIMELINE_ORDER", ptr + "/events", "events are not in ascending order of 'at'", "warn"));
+        else if (vals.some((a, i) => i + 1 < vals.length && a > vals[i + 1])) out.push(D("W_TIMELINE_ORDER", ptr + "/events", "events are not in ascending order of 'at'", "warn"));
       }
       if (t === "comparison") {
         const nc = (b.cols || []).length;
-        (b.rows || []).forEach((r, i2) => {
-          if ((r.values || []).length !== nc) out.push(D("E_TABLE_COLS", ptr + "/rows/" + i2 + "/values", "row has " + (r.values || []).length + " values for " + nc + " columns", "error", { fix: { op: "replace", path: ptr + "/rows/" + i2 + "/values", value: (r.values || []).concat(new Array(nc).fill("")).slice(0, nc) } }));
+        (b.rows || []).forEach((r, i) => {
+          if ((r.values || []).length !== nc) out.push(D("E_TABLE_COLS", ptr + "/rows/" + i + "/values", "row has " + (r.values || []).length + " values for " + nc + " columns", "error", { fix: { op: "replace", path: ptr + "/rows/" + i + "/values", value: (r.values || []).concat(new Array(nc).fill("")).slice(0, nc) } }));
         });
       }
       if (t === "cheatTable") {
         const nc = (b.columns || []).length;
-        (b.rows || []).forEach((r, i2) => {
-          if (Array.isArray(r) && r.length !== nc) out.push(D("E_TABLE_COLS", ptr + "/rows/" + i2, "row has " + r.length + " cells for " + nc + " columns", "error", { fix: { op: "replace", path: ptr + "/rows/" + i2, value: r.concat(new Array(nc).fill("")).slice(0, nc) } }));
+        (b.rows || []).forEach((r, i) => {
+          if (Array.isArray(r) && r.length !== nc) out.push(D("E_TABLE_COLS", ptr + "/rows/" + i, "row has " + r.length + " cells for " + nc + " columns", "error", { fix: { op: "replace", path: ptr + "/rows/" + i, value: r.concat(new Array(nc).fill("")).slice(0, nc) } }));
         });
       }
-      if (t === "qa") (b.items || []).forEach((it, i2) => {
-        if (!has(it, "a")) out.push(D("W_ANSWER_MISSING", ptr + "/items/" + i2, "question has no 'a' (answer); key/teacher sheet will lack it", "warn"));
+      if (t === "qa") (b.items || []).forEach((it, i) => {
+        if (!has(it, "a")) out.push(D("W_ANSWER_MISSING", ptr + "/items/" + i, "question has no 'a' (answer); key/teacher sheet will lack it", "warn"));
       });
-      if (t === "answerKey" && !order.some((x2) => ["qa", "practice", "cloze", "flashcards"].includes(x2.type))) out.push(D("W_ANSWERKEY_EMPTY", ptr, "answerKey with no answer-bearing blocks", "warn", { fix: { op: "remove", path: ptr } }));
+      if (t === "answerKey" && !order.some((x) => ["qa", "practice", "cloze", "flashcards"].includes(x.type))) out.push(D("W_ANSWERKEY_EMPTY", ptr, "answerKey with no answer-bearing blocks", "warn", { fix: { op: "remove", path: ptr } }));
       if (t === "venn" && (b.sets || []).some((s) => (s.items || []).length > 7)) out.push(D("W_VENN_CROWDED", ptr, "a venn region has more than 7 items; extras are dropped", "warn"));
       if (t === "canvas") {
         const texts = (b.shapes || []).filter((s) => s.text && ["text", "rect", "roundRect"].includes(s.type));
@@ -1839,11 +1839,11 @@ var SMgen = (() => {
     const out = [];
     const rec = (v, path) => {
       if (isObj(v)) {
-        for (const [k, x2] of Object.entries(v)) {
+        for (const [k, x] of Object.entries(v)) {
           if (path.startsWith("/theme")) continue;
-          rec(x2, path + "/" + k);
+          rec(x, path + "/" + k);
         }
-      } else if (Array.isArray(v)) v.forEach((x2, i2) => rec(x2, path + "/" + i2));
+      } else if (Array.isArray(v)) v.forEach((x, i) => rec(x, path + "/" + i));
       else if (isStr(v) && /^#[0-9a-fA-F]{3,8}$/.test(v) && !path.includes("/style/")) {
         if (!path.startsWith("/blocks") || path.includes("/text")) return;
         out.push(D("E_RAW_COLOR", path, "raw hex colour " + v + " — use a token", "error", { fix: { op: "replace", path, value: nearestToken(v) } }));
@@ -1862,9 +1862,9 @@ var SMgen = (() => {
     const rec = (v) => {
       if (isStr(v)) parts.push(v);
       else if (Array.isArray(v)) v.forEach(rec);
-      else if (isObj(v)) for (const [k, x2] of Object.entries(v)) {
+      else if (isObj(v)) for (const [k, x] of Object.entries(v)) {
         if (["id", "type", "layout", "style", "when"].includes(k)) continue;
-        rec(x2);
+        rec(x);
       }
     };
     rec(doc.blocks || []);
@@ -1900,7 +1900,7 @@ var SMgen = (() => {
         }
         rec(v[k], path + "/" + k);
       }
-      else if (Array.isArray(v)) v.forEach((x2, i2) => rec(x2, path + "/" + i2));
+      else if (Array.isArray(v)) v.forEach((x, i) => rec(x, path + "/" + i));
     };
     rec(doc, "");
     for (const d of lint(new Project(doc, project.path, project.files, project.manifest, project.base_dir))) {
@@ -1994,13 +1994,13 @@ var SMgen = (() => {
   var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
   var freb = function(eb, start) {
     var b = new u16(31);
-    for (var i2 = 0; i2 < 31; ++i2) {
-      b[i2] = start += 1 << eb[i2 - 1];
+    for (var i = 0; i < 31; ++i) {
+      b[i] = start += 1 << eb[i - 1];
     }
     var r = new i32(b[30]);
-    for (var i2 = 1; i2 < 30; ++i2) {
-      for (var j = b[i2]; j < b[i2 + 1]; ++j) {
-        r[j] = j - b[i2] << 5 | i2;
+    for (var i = 1; i < 30; ++i) {
+      for (var j = b[i]; j < b[i + 1]; ++j) {
+        r[j] = j - b[i] << 5 | i;
       }
     }
     return { b, r };
@@ -2023,25 +2023,25 @@ var SMgen = (() => {
   var i;
   var hMap = (function(cd, mb, r) {
     var s = cd.length;
-    var i2 = 0;
+    var i = 0;
     var l = new u16(mb);
-    for (; i2 < s; ++i2) {
-      if (cd[i2])
-        ++l[cd[i2] - 1];
+    for (; i < s; ++i) {
+      if (cd[i])
+        ++l[cd[i] - 1];
     }
     var le = new u16(mb);
-    for (i2 = 1; i2 < mb; ++i2) {
-      le[i2] = le[i2 - 1] + l[i2 - 1] << 1;
+    for (i = 1; i < mb; ++i) {
+      le[i] = le[i - 1] + l[i - 1] << 1;
     }
     var co;
     if (r) {
       co = new u16(1 << mb);
       var rvb = 15 - mb;
-      for (i2 = 0; i2 < s; ++i2) {
-        if (cd[i2]) {
-          var sv = i2 << 4 | cd[i2];
-          var r_1 = mb - cd[i2];
-          var v = le[cd[i2] - 1]++ << r_1;
+      for (i = 0; i < s; ++i) {
+        if (cd[i]) {
+          var sv = i << 4 | cd[i];
+          var r_1 = mb - cd[i];
+          var v = le[cd[i] - 1]++ << r_1;
           for (var m = v | (1 << r_1) - 1; v <= m; ++v) {
             co[rev[v] >> rvb] = sv;
           }
@@ -2049,9 +2049,9 @@ var SMgen = (() => {
       }
     } else {
       co = new u16(s);
-      for (i2 = 0; i2 < s; ++i2) {
-        if (cd[i2]) {
-          co[i2] = rev[le[cd[i2] - 1]++] >> 15 - cd[i2];
+      for (i = 0; i < s; ++i) {
+        if (cd[i]) {
+          co[i] = rev[le[cd[i] - 1]++] >> 15 - cd[i];
         }
       }
     }
@@ -2080,9 +2080,9 @@ var SMgen = (() => {
   var fdrm = /* @__PURE__ */ hMap(fdt, 5, 1);
   var max = function(a) {
     var m = a[0];
-    for (var i2 = 1; i2 < a.length; ++i2) {
-      if (a[i2] > m)
-        m = a[i2];
+    for (var i = 1; i < a.length; ++i) {
+      if (a[i] > m)
+        m = a[i];
     }
     return m;
   };
@@ -2175,28 +2175,28 @@ var SMgen = (() => {
           pos += 14;
           var ldt = new u8(tl);
           var clt = new u8(19);
-          for (var i2 = 0; i2 < hcLen; ++i2) {
-            clt[clim[i2]] = bits(dat, pos + i2 * 3, 7);
+          for (var i = 0; i < hcLen; ++i) {
+            clt[clim[i]] = bits(dat, pos + i * 3, 7);
           }
           pos += hcLen * 3;
           var clb = max(clt), clbmsk = (1 << clb) - 1;
           var clm = hMap(clt, clb, 1);
-          for (var i2 = 0; i2 < tl; ) {
+          for (var i = 0; i < tl; ) {
             var r = clm[bits(dat, pos, clbmsk)];
             pos += r & 15;
             var s = r >> 4;
             if (s < 16) {
-              ldt[i2++] = s;
+              ldt[i++] = s;
             } else {
               var c = 0, n = 0;
               if (s == 16)
-                n = 3 + bits(dat, pos, 3), pos += 2, c = ldt[i2 - 1];
+                n = 3 + bits(dat, pos, 3), pos += 2, c = ldt[i - 1];
               else if (s == 17)
                 n = 3 + bits(dat, pos, 7), pos += 3;
               else if (s == 18)
                 n = 11 + bits(dat, pos, 127), pos += 7;
               while (n--)
-                ldt[i2++] = c;
+                ldt[i++] = c;
             }
           }
           var lt = ldt.subarray(0, hLit), dt = ldt.subarray(hLit);
@@ -2234,8 +2234,8 @@ var SMgen = (() => {
         } else {
           var add = sym - 254;
           if (sym > 264) {
-            var i2 = sym - 257, b = fleb[i2];
-            add = bits(dat, pos, (1 << b) - 1) + fl[i2];
+            var i = sym - 257, b = fleb[i];
+            add = bits(dat, pos, (1 << b) - 1) + fl[i];
             pos += b;
           }
           var d = dm[bits16(dat, pos) & dms], dsym = d >> 4;
@@ -2287,9 +2287,9 @@ var SMgen = (() => {
   };
   var hTree = function(d, mb) {
     var t = [];
-    for (var i2 = 0; i2 < d.length; ++i2) {
-      if (d[i2])
-        t.push({ s: i2, f: d[i2] });
+    for (var i = 0; i < d.length; ++i) {
+      if (d[i])
+        t.push({ s: i, f: d[i] });
     }
     var s = t.length;
     var t2 = t.slice();
@@ -2304,28 +2304,28 @@ var SMgen = (() => {
       return a.f - b.f;
     });
     t.push({ s: -1, f: 25001 });
-    var l = t[0], r = t[1], i0 = 0, i1 = 1, i22 = 2;
+    var l = t[0], r = t[1], i0 = 0, i1 = 1, i2 = 2;
     t[0] = { s: -1, f: l.f + r.f, l, r };
     while (i1 != s - 1) {
-      l = t[t[i0].f < t[i22].f ? i0++ : i22++];
-      r = t[i0 != i1 && t[i0].f < t[i22].f ? i0++ : i22++];
+      l = t[t[i0].f < t[i2].f ? i0++ : i2++];
+      r = t[i0 != i1 && t[i0].f < t[i2].f ? i0++ : i2++];
       t[i1++] = { s: -1, f: l.f + r.f, l, r };
     }
     var maxSym = t2[0].s;
-    for (var i2 = 1; i2 < s; ++i2) {
-      if (t2[i2].s > maxSym)
-        maxSym = t2[i2].s;
+    for (var i = 1; i < s; ++i) {
+      if (t2[i].s > maxSym)
+        maxSym = t2[i].s;
     }
     var tr = new u16(maxSym + 1);
     var mbt = ln(t[i1 - 1], tr, 0);
     if (mbt > mb) {
-      var i2 = 0, dt = 0;
+      var i = 0, dt = 0;
       var lft = mbt - mb, cst = 1 << lft;
       t2.sort(function(a, b) {
         return tr[b.s] - tr[a.s] || a.f - b.f;
       });
-      for (; i2 < s; ++i2) {
-        var i2_1 = t2[i2].s;
+      for (; i < s; ++i) {
+        var i2_1 = t2[i].s;
         if (tr[i2_1] > mb) {
           dt += cst - (1 << mbt - tr[i2_1]);
           tr[i2_1] = mb;
@@ -2334,14 +2334,14 @@ var SMgen = (() => {
       }
       dt >>= lft;
       while (dt > 0) {
-        var i2_2 = t2[i2].s;
+        var i2_2 = t2[i].s;
         if (tr[i2_2] < mb)
           dt -= 1 << mb - tr[i2_2]++ - 1;
         else
-          ++i2;
+          ++i;
       }
-      for (; i2 >= 0 && dt; --i2) {
-        var i2_3 = t2[i2].s;
+      for (; i >= 0 && dt; --i) {
+        var i2_3 = t2[i].s;
         if (tr[i2_3] == mb) {
           --tr[i2_3];
           ++dt;
@@ -2363,8 +2363,8 @@ var SMgen = (() => {
     var w = function(v) {
       cl[cli++] = v;
     };
-    for (var i2 = 1; i2 <= s; ++i2) {
-      if (c[i2] == cln && i2 != s)
+    for (var i = 1; i <= s; ++i) {
+      if (c[i] == cln && i != s)
         ++cls;
       else {
         if (!cln && cls > 2) {
@@ -2384,15 +2384,15 @@ var SMgen = (() => {
         while (cls--)
           w(cln);
         cls = 1;
-        cln = c[i2];
+        cln = c[i];
       }
     }
     return { c: cl.subarray(0, cli), n: s };
   };
   var clen = function(cf, cl) {
     var l = 0;
-    for (var i2 = 0; i2 < cl.length; ++i2)
-      l += cf[i2] * cl[i2];
+    for (var i = 0; i < cl.length; ++i)
+      l += cf[i] * cl[i];
     return l;
   };
   var wfblk = function(out, pos, dat) {
@@ -2402,8 +2402,8 @@ var SMgen = (() => {
     out[o + 1] = s >> 8;
     out[o + 2] = out[o] ^ 255;
     out[o + 3] = out[o + 1] ^ 255;
-    for (var i2 = 0; i2 < s; ++i2)
-      out[o + i2 + 4] = dat[i2];
+    for (var i = 0; i < s; ++i)
+      out[o + i + 4] = dat[i];
     return (o + 4 + s) * 8;
   };
   var wblk = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
@@ -2414,10 +2414,10 @@ var SMgen = (() => {
     var _c = lc(dlt), lclt = _c.c, nlc = _c.n;
     var _d = lc(ddt), lcdt = _d.c, ndc = _d.n;
     var lcfreq = new u16(19);
-    for (var i2 = 0; i2 < lclt.length; ++i2)
-      ++lcfreq[lclt[i2] & 31];
-    for (var i2 = 0; i2 < lcdt.length; ++i2)
-      ++lcfreq[lcdt[i2] & 31];
+    for (var i = 0; i < lclt.length; ++i)
+      ++lcfreq[lclt[i] & 31];
+    for (var i = 0; i < lcdt.length; ++i)
+      ++lcfreq[lcdt[i] & 31];
     var _e = hTree(lcfreq, 7), lct = _e.t, mlcb = _e.l;
     var nlcc = 19;
     for (; nlcc > 4 && !lct[clim[nlcc - 1]]; --nlcc)
@@ -2436,24 +2436,24 @@ var SMgen = (() => {
       wbits(out, p + 5, ndc - 1);
       wbits(out, p + 10, nlcc - 4);
       p += 14;
-      for (var i2 = 0; i2 < nlcc; ++i2)
-        wbits(out, p + 3 * i2, lct[clim[i2]]);
+      for (var i = 0; i < nlcc; ++i)
+        wbits(out, p + 3 * i, lct[clim[i]]);
       p += 3 * nlcc;
       var lcts = [lclt, lcdt];
       for (var it = 0; it < 2; ++it) {
         var clct = lcts[it];
-        for (var i2 = 0; i2 < clct.length; ++i2) {
-          var len = clct[i2] & 31;
+        for (var i = 0; i < clct.length; ++i) {
+          var len = clct[i] & 31;
           wbits(out, p, llm[len]), p += lct[len];
           if (len > 15)
-            wbits(out, p, clct[i2] >> 5 & 127), p += clct[i2] >> 12;
+            wbits(out, p, clct[i] >> 5 & 127), p += clct[i] >> 12;
         }
       }
     } else {
       lm = flm, ll = flt, dm = fdm, dl = fdt;
     }
-    for (var i2 = 0; i2 < li; ++i2) {
-      var sym = syms[i2];
+    for (var i = 0; i < li; ++i) {
+      var sym = syms[i];
       if (sym > 255) {
         var len = sym >> 18 & 31;
         wbits16(out, p, lm[len + 257]), p += ll[len + 257];
@@ -2486,36 +2486,36 @@ var SMgen = (() => {
       var msk_1 = (1 << plvl) - 1;
       var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
       var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
-      var hsh = function(i3) {
-        return (dat[i3] ^ dat[i3 + 1] << bs1_1 ^ dat[i3 + 2] << bs2_1) & msk_1;
+      var hsh = function(i2) {
+        return (dat[i2] ^ dat[i2 + 1] << bs1_1 ^ dat[i2 + 2] << bs2_1) & msk_1;
       };
       var syms = new i32(25e3);
       var lf = new u16(288), df = new u16(32);
-      var lc_1 = 0, eb = 0, i2 = st.i || 0, li = 0, wi = st.w || 0, bs = 0;
-      for (; i2 + 2 < s; ++i2) {
-        var hv = hsh(i2);
-        var imod = i2 & 32767, pimod = head[hv];
+      var lc_1 = 0, eb = 0, i = st.i || 0, li = 0, wi = st.w || 0, bs = 0;
+      for (; i + 2 < s; ++i) {
+        var hv = hsh(i);
+        var imod = i & 32767, pimod = head[hv];
         prev[imod] = pimod;
         head[hv] = imod;
-        if (wi <= i2) {
-          var rem = s - i2;
+        if (wi <= i) {
+          var rem = s - i;
           if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
-            pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i2 - bs, pos);
-            li = lc_1 = eb = 0, bs = i2;
+            pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i - bs, pos);
+            li = lc_1 = eb = 0, bs = i;
             for (var j = 0; j < 286; ++j)
               lf[j] = 0;
             for (var j = 0; j < 30; ++j)
               df[j] = 0;
           }
           var l = 2, d = 0, ch_1 = c, dif = imod - pimod & 32767;
-          if (rem > 2 && hv == hsh(i2 - dif)) {
+          if (rem > 2 && hv == hsh(i - dif)) {
             var maxn = Math.min(n, rem) - 1;
-            var maxd = Math.min(32767, i2);
+            var maxd = Math.min(32767, i);
             var ml = Math.min(258, rem);
             while (dif <= maxd && --ch_1 && imod != pimod) {
-              if (dat[i2 + l] == dat[i2 + l - dif]) {
+              if (dat[i + l] == dat[i + l - dif]) {
                 var nl = 0;
-                for (; nl < ml && dat[i2 + nl] == dat[i2 + nl - dif]; ++nl)
+                for (; nl < ml && dat[i + nl] == dat[i + nl - dif]; ++nl)
                   ;
                 if (nl > l) {
                   l = nl, d = dif;
@@ -2524,7 +2524,7 @@ var SMgen = (() => {
                   var mmd = Math.min(dif, nl - 2);
                   var md = 0;
                   for (var j = 0; j < mmd; ++j) {
-                    var ti = i2 - dif + j & 32767;
+                    var ti = i - dif + j & 32767;
                     var pti = prev[ti];
                     var cd = ti - pti & 32767;
                     if (cd > md)
@@ -2542,32 +2542,32 @@ var SMgen = (() => {
             eb += fleb[lin] + fdeb[din];
             ++lf[257 + lin];
             ++df[din];
-            wi = i2 + l;
+            wi = i + l;
             ++lc_1;
           } else {
-            syms[li++] = dat[i2];
-            ++lf[dat[i2]];
+            syms[li++] = dat[i];
+            ++lf[dat[i]];
           }
         }
       }
-      for (i2 = Math.max(i2, wi); i2 < s; ++i2) {
-        syms[li++] = dat[i2];
-        ++lf[dat[i2]];
+      for (i = Math.max(i, wi); i < s; ++i) {
+        syms[li++] = dat[i];
+        ++lf[dat[i]];
       }
-      pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i2 - bs, pos);
+      pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i - bs, pos);
       if (!lst) {
         st.r = pos & 7 | w[pos / 8 | 0] << 3;
         pos -= 7;
-        st.h = head, st.p = prev, st.i = i2, st.w = wi;
+        st.h = head, st.p = prev, st.i = i, st.w = wi;
       }
     } else {
-      for (var i2 = st.w || 0; i2 < s + lst; i2 += 65535) {
-        var e = i2 + 65535;
+      for (var i = st.w || 0; i < s + lst; i += 65535) {
+        var e = i + 65535;
         if (e >= s) {
           w[pos / 8 | 0] = lst;
           e = s;
         }
-        pos = wfblk(w, pos + 1, dat.subarray(i2, e));
+        pos = wfblk(w, pos + 1, dat.subarray(i, e));
       }
       st.i = s;
     }
@@ -2575,11 +2575,11 @@ var SMgen = (() => {
   };
   var crct = /* @__PURE__ */ (function() {
     var t = new Int32Array(256);
-    for (var i2 = 0; i2 < 256; ++i2) {
-      var c = i2, k = 9;
+    for (var i = 0; i < 256; ++i) {
+      var c = i, k = 9;
       while (--k)
         c = (c & 1 && -306674912) ^ c >>> 1;
-      t[i2] = c;
+      t[i] = c;
     }
     return t;
   })();
@@ -2588,8 +2588,8 @@ var SMgen = (() => {
     return {
       p: function(d) {
         var cr = c;
-        for (var i2 = 0; i2 < d.length; ++i2)
-          cr = crct[cr & 255 ^ d[i2]] ^ cr >>> 8;
+        for (var i = 0; i < d.length; ++i)
+          cr = crct[cr & 255 ^ d[i]] ^ cr >>> 8;
         c = cr;
       },
       d: function() {
@@ -2603,10 +2603,10 @@ var SMgen = (() => {
       p: function(d) {
         var n = a, m = b;
         var l = d.length | 0;
-        for (var i2 = 0; i2 != l; ) {
-          var e = Math.min(i2 + 2655, l);
-          for (; i2 < e; ++i2)
-            m += n += d[i2];
+        for (var i = 0; i != l; ) {
+          var e = Math.min(i + 2655, l);
+          for (; i < e; ++i)
+            m += n += d[i];
           n = (n & 65535) + 15 * (n >> 16), m = (m & 65535) + 15 * (m >> 16);
         }
         a = n, b = m;
@@ -2708,26 +2708,26 @@ var SMgen = (() => {
   } catch (e) {
   }
   var dutf8 = function(d) {
-    for (var r = "", i2 = 0; ; ) {
-      var c = d[i2++];
+    for (var r = "", i = 0; ; ) {
+      var c = d[i++];
       var eb = (c > 127) + (c > 223) + (c > 239);
-      if (i2 + eb > d.length)
-        return { s: r, r: slc(d, i2 - 1) };
+      if (i + eb > d.length)
+        return { s: r, r: slc(d, i - 1) };
       if (!eb)
         r += String.fromCharCode(c);
       else if (eb == 3) {
-        c = ((c & 15) << 18 | (d[i2++] & 63) << 12 | (d[i2++] & 63) << 6 | d[i2++] & 63) - 65536, r += String.fromCharCode(55296 | c >> 10, 56320 | c & 1023);
+        c = ((c & 15) << 18 | (d[i++] & 63) << 12 | (d[i++] & 63) << 6 | d[i++] & 63) - 65536, r += String.fromCharCode(55296 | c >> 10, 56320 | c & 1023);
       } else if (eb & 1)
-        r += String.fromCharCode((c & 31) << 6 | d[i2++] & 63);
+        r += String.fromCharCode((c & 31) << 6 | d[i++] & 63);
       else
-        r += String.fromCharCode((c & 15) << 12 | (d[i2++] & 63) << 6 | d[i2++] & 63);
+        r += String.fromCharCode((c & 15) << 12 | (d[i++] & 63) << 6 | d[i++] & 63);
     }
   };
   function strToU8(str, latin1) {
     if (latin1) {
       var ar_1 = new u8(str.length);
-      for (var i2 = 0; i2 < str.length; ++i2)
-        ar_1[i2] = str.charCodeAt(i2);
+      for (var i = 0; i < str.length; ++i)
+        ar_1[i] = str.charCodeAt(i);
       return ar_1;
     }
     if (te)
@@ -2738,19 +2738,19 @@ var SMgen = (() => {
     var w = function(v) {
       ar[ai++] = v;
     };
-    for (var i2 = 0; i2 < l; ++i2) {
+    for (var i = 0; i < l; ++i) {
       if (ai + 5 > ar.length) {
-        var n = new u8(ai + 8 + (l - i2 << 1));
+        var n = new u8(ai + 8 + (l - i << 1));
         n.set(ar);
         ar = n;
       }
-      var c = str.charCodeAt(i2);
+      var c = str.charCodeAt(i);
       if (c < 128 || latin1)
         w(c);
       else if (c < 2048)
         w(192 | c >> 6), w(128 | c & 63);
       else if (c > 55295 && c < 57344)
-        c = 65536 + (c & 1023 << 10) | str.charCodeAt(++i2) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
+        c = 65536 + (c & 1023 << 10) | str.charCodeAt(++i) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
       else
         w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
     }
@@ -2759,8 +2759,8 @@ var SMgen = (() => {
   function strFromU8(dat, latin1) {
     if (latin1) {
       var r = "";
-      for (var i2 = 0; i2 < dat.length; i2 += 16384)
-        r += String.fromCharCode.apply(null, dat.subarray(i2, i2 + 16384));
+      for (var i = 0; i < dat.length; i += 16384)
+        r += String.fromCharCode.apply(null, dat.subarray(i, i + 16384));
       return r;
     } else if (td) {
       return td.decode(dat);
@@ -2889,8 +2889,8 @@ var SMgen = (() => {
       tot += 76 + 2 * (s + exl) + (ms || 0) + l;
     }
     var out = new u8(tot + 22), oe = o, cdl = tot - o;
-    for (var i2 = 0; i2 < files.length; ++i2) {
-      var f = files[i2];
+    for (var i = 0; i < files.length; ++i) {
+      var f = files[i];
       wzh(out, f.o, f, f.f, f.u, f.c.length);
       var badd = 30 + f.f.length + exfl(f.extra);
       out.set(f.c, f.o + badd);
@@ -2921,7 +2921,7 @@ var SMgen = (() => {
       }
     }
     var fltr = opts && opts.filter;
-    for (var i2 = 0; i2 < c; ++i2) {
+    for (var i = 0; i < c; ++i) {
       var _a2 = zh(data, o, z), c_2 = _a2[0], sc = _a2[1], su = _a2[2], fn = _a2[3], no = _a2[4], off = _a2[5], b = slzh(data, off);
       o = no;
       if (!fltr || fltr({
@@ -2951,8 +2951,8 @@ var SMgen = (() => {
       if (dv.getUint32(0) === 1953784678) off = dv.getUint32(12);
       const n = dv.getUint16(off + 4);
       this.tables = {};
-      for (let i2 = 0; i2 < n; i2++) {
-        const p = off + 12 + i2 * 16;
+      for (let i = 0; i < n; i++) {
+        const p = off + 12 + i * 16;
         const tag = String.fromCharCode(data[p], data[p + 1], data[p + 2], data[p + 3]);
         this.tables[tag] = { off: dv.getUint32(p + 8), len: dv.getUint32(p + 12) };
       }
@@ -2980,8 +2980,8 @@ var SMgen = (() => {
       const t = this.tables.name, out = {};
       if (!t) return out;
       const dv = this.dv, cnt = dv.getUint16(t.off + 2), so = t.off + dv.getUint16(t.off + 4);
-      for (let i2 = 0; i2 < cnt; i2++) {
-        const p = t.off + 6 + i2 * 12, pid = dv.getUint16(p), id = dv.getUint16(p + 6), len = dv.getUint16(p + 8), o = dv.getUint16(p + 10);
+      for (let i = 0; i < cnt; i++) {
+        const p = t.off + 6 + i * 12, pid = dv.getUint16(p), id = dv.getUint16(p + 6), len = dv.getUint16(p + 8), o = dv.getUint16(p + 10);
         if ((id === 4 || id === 6 || id === 1) && !(out[id] && pid !== 3)) {
           let s = "";
           if (pid === 3 || pid === 0) for (let k = 0; k < len; k += 2) s += String.fromCharCode(dv.getUint16(so + o + k));
@@ -2994,8 +2994,8 @@ var SMgen = (() => {
     _cmap() {
       const dv = this.dv, t = this.tables.cmap.off, n = dv.getUint16(t + 2), map = /* @__PURE__ */ new Map();
       let best = null;
-      for (let i2 = 0; i2 < n; i2++) {
-        const p = t + 4 + i2 * 8, pid = dv.getUint16(p), eid = dv.getUint16(p + 2), o2 = t + dv.getUint32(p + 4), fmt = dv.getUint16(o2);
+      for (let i = 0; i < n; i++) {
+        const p = t + 4 + i * 8, pid = dv.getUint16(p), eid = dv.getUint16(p + 2), o2 = t + dv.getUint32(p + 4), fmt = dv.getUint16(o2);
         const score = pid === 3 && eid === 10 && fmt === 12 ? 4 : pid === 3 && eid === 1 ? 3 : pid === 0 ? 2 : 0;
         if ((fmt === 4 || fmt === 12) && score && (!best || score > best.score)) best = { score, o: o2, fmt };
       }
@@ -3018,16 +3018,16 @@ var SMgen = (() => {
         }
       } else {
         const ng = dv.getUint32(o + 12);
-        for (let i2 = 0; i2 < ng; i2++) {
-          const p = o + 16 + i2 * 12, s = dv.getUint32(p), e = dv.getUint32(p + 4), g0 = dv.getUint32(p + 8);
+        for (let i = 0; i < ng; i++) {
+          const p = o + 16 + i * 12, s = dv.getUint32(p), e = dv.getUint32(p + 4), g0 = dv.getUint32(p + 8);
           for (let c = s; c <= e; c++) map.set(c, g0 + c - s);
         }
       }
       return map;
     }
     advance(gid) {
-      const h = this.tables.hmtx.off, i2 = Math.min(gid, this.nHM - 1);
-      return this.dv.getUint16(h + i2 * 4) * this.scale;
+      const h = this.tables.hmtx.off, i = Math.min(gid, this.nHM - 1);
+      return this.dv.getUint16(h + i * 4) * this.scale;
     }
     gid(cp) {
       return this.cmap.get(cp) || 0;
@@ -3085,7 +3085,7 @@ var SMgen = (() => {
         q += c.length;
       }
       const locaOut = new Uint8Array((NG + 1) * 4), ldv = new DataView(locaOut.buffer);
-      for (let i2 = 0; i2 <= NG; i2++) ldv.setUint32(i2 * 4, newLoca[i2]);
+      for (let i = 0; i <= NG; i++) ldv.setUint32(i * 4, newLoca[i]);
       const T2 = (tag) => this.data.slice(this.tables[tag].off, this.tables[tag].off + this.tables[tag].len);
       const head = T2("head");
       new DataView(head.buffer).setInt16(50, 1);
@@ -3109,8 +3109,8 @@ var SMgen = (() => {
       odv.setUint16(6, sr * 16);
       odv.setUint16(8, es);
       odv.setUint16(10, nt * 16 - sr * 16);
-      tags.forEach((t, i2) => {
-        const p = 12 + i2 * 16;
+      tags.forEach((t, i) => {
+        const p = 12 + i * 16;
         for (let k = 0; k < 4; k++) out[p + k] = t.charCodeAt(k);
         const u = parts[t];
         let cs = 0;
@@ -3201,16 +3201,16 @@ var SMgen = (() => {
     registerFont(M, load("mono", "r"));
     registerFontFamily(M, { normal: M, bold: M, italic: M, boldItalic: M });
   }
-  var fx = (x2) => {
-    if (!Number.isFinite(x2)) return "0";
-    const s = (Math.round(x2 * 1e4) / 1e4).toString();
-    return s.indexOf("e") >= 0 ? x2.toFixed(4) : s;
+  var fx = (x) => {
+    if (!Number.isFinite(x)) return "0";
+    const s = (Math.round(x * 1e4) / 1e4).toString();
+    return s.indexOf("e") >= 0 ? x.toFixed(4) : s;
   };
   var hex4 = (n) => n.toString(16).padStart(4, "0");
   function pdfStr(s) {
     if (/^[\x20-\x7e]*$/.test(s)) return "(" + s.replace(/([\\()])/g, "\\$1") + ")";
     let h = "FEFF";
-    for (let i2 = 0; i2 < s.length; i2++) h += hex4(s.charCodeAt(i2));
+    for (let i = 0; i < s.length; i++) h += hex4(s.charCodeAt(i));
     return "<" + h + ">";
   }
   var K2 = 0.5522847498307936;
@@ -3219,11 +3219,11 @@ var SMgen = (() => {
       this.c = c;
       this.ops = [];
     }
-    moveTo(x2, y) {
-      this.ops.push(fx(x2) + " " + fx(y) + " m");
+    moveTo(x, y) {
+      this.ops.push(fx(x) + " " + fx(y) + " m");
     }
-    lineTo(x2, y) {
-      this.ops.push(fx(x2) + " " + fx(y) + " l");
+    lineTo(x, y) {
+      this.ops.push(fx(x) + " " + fx(y) + " l");
     }
     curveTo(a, b, c, d, e, f) {
       this.ops.push([a, b, c, d, e, f].map(fx).join(" ") + " c");
@@ -3231,8 +3231,8 @@ var SMgen = (() => {
     close() {
       this.ops.push("h");
     }
-    rect(x2, y, w, h) {
-      this.ops.push([x2, y, w, h].map(fx).join(" ") + " re");
+    rect(x, y, w, h) {
+      this.ops.push([x, y, w, h].map(fx).join(" ") + " re");
     }
     circle(cx, cy, r) {
       this.ellipse(cx - r, cy - r, cx + r, cy + r);
@@ -3246,18 +3246,18 @@ var SMgen = (() => {
       this.curveTo(cx + K2 * rx, cy - ry, cx + rx, cy - K2 * ry, cx + rx, cy);
       this.close();
     }
-    roundRect(x2, y, w, h, r) {
+    roundRect(x, y, w, h, r) {
       r = Math.min(r, w / 2, h / 2);
       const k = r * (1 - K2);
-      this.moveTo(x2 + r, y);
-      this.lineTo(x2 + w - r, y);
-      this.curveTo(x2 + w - k, y, x2 + w, y + k, x2 + w, y + r);
-      this.lineTo(x2 + w, y + h - r);
-      this.curveTo(x2 + w, y + h - k, x2 + w - k, y + h, x2 + w - r, y + h);
-      this.lineTo(x2 + r, y + h);
-      this.curveTo(x2 + k, y + h, x2, y + h - k, x2, y + h - r);
-      this.lineTo(x2, y + r);
-      this.curveTo(x2, y + k, x2 + k, y, x2 + r, y);
+      this.moveTo(x + r, y);
+      this.lineTo(x + w - r, y);
+      this.curveTo(x + w - k, y, x + w, y + k, x + w, y + r);
+      this.lineTo(x + w, y + h - r);
+      this.curveTo(x + w, y + h - k, x + w - k, y + h, x + w - r, y + h);
+      this.lineTo(x + r, y + h);
+      this.curveTo(x + k, y + h, x, y + h - k, x, y + h - r);
+      this.lineTo(x, y + r);
+      this.curveTo(x, y + k, x + k, y, x + r, y);
       this.close();
     }
     arc(cx, cy, rx, ry, a0, extent, move) {
@@ -3265,7 +3265,7 @@ var SMgen = (() => {
       let a = a0 * Math.PI / 180;
       const t = 4 / 3 * Math.tan(da / 4);
       if (move) this.moveTo(cx + rx * Math.cos(a), cy + ry * Math.sin(a));
-      for (let i2 = 0; i2 < n; i2++) {
+      for (let i = 0; i < n; i++) {
         const b = a + da, x1 = cx + rx * (Math.cos(a) - t * Math.sin(a)), y1 = cy + ry * (Math.sin(a) + t * Math.cos(a));
         const x2 = cx + rx * (Math.cos(b) + t * Math.sin(b)), y2 = cy + ry * (Math.sin(b) - t * Math.cos(b));
         this.curveTo(x1, y1, x2, y2, cx + rx * Math.cos(b), cy + ry * Math.sin(b));
@@ -3382,13 +3382,13 @@ var SMgen = (() => {
     _paint(stroke, fill) {
       this._e(stroke && fill ? "B" : fill ? "f" : stroke ? "S" : "n");
     }
-    rect(x2, y, w, h, stroke = 1, fill = 0) {
-      this._e([x2, y, w, h].map(fx).join(" ") + " re");
+    rect(x, y, w, h, stroke = 1, fill = 0) {
+      this._e([x, y, w, h].map(fx).join(" ") + " re");
       this._paint(stroke, fill);
     }
-    roundRect(x2, y, w, h, r, stroke = 1, fill = 0) {
+    roundRect(x, y, w, h, r, stroke = 1, fill = 0) {
       const p = new Path(this);
-      p.roundRect(x2, y, w, h, r);
+      p.roundRect(x, y, w, h, r);
       this._e(p.ops.join("\n"));
       this._paint(stroke, fill);
     }
@@ -3445,23 +3445,23 @@ var SMgen = (() => {
       if (!this.fontIds.has(name)) this.fontIds.set(name, "F" + (this.fontIds.size + 1));
       return this.fontIds.get(name);
     }
-    _text(x2, y, s, name, size) {
+    _text(x, y, s, name, size) {
       if (!s) return;
       const f = getFont(name);
-      this._e("BT /" + this._fid(name) + " " + fx(size) + " Tf " + fx(x2) + " " + fx(y) + " Td " + this._enc(f, s) + " Tj ET");
+      this._e("BT /" + this._fid(name) + " " + fx(size) + " Tf " + fx(x) + " " + fx(y) + " Td " + this._enc(f, s) + " Tj ET");
     }
-    drawString(x2, y, s) {
-      this._text(x2, y, s, this._font, this._fontSize);
+    drawString(x, y, s) {
+      this._text(x, y, s, this._font, this._fontSize);
     }
-    drawCentredString(x2, y, s) {
-      this._text(x2 - stringWidth(s, this._font, this._fontSize) / 2, y, s, this._font, this._fontSize);
+    drawCentredString(x, y, s) {
+      this._text(x - stringWidth(s, this._font, this._fontSize) / 2, y, s, this._font, this._fontSize);
     }
-    drawRightString(x2, y, s) {
-      this._text(x2 - stringWidth(s, this._font, this._fontSize), y, s, this._font, this._fontSize);
+    drawRightString(x, y, s) {
+      this._text(x - stringWidth(s, this._font, this._fontSize), y, s, this._font, this._fontSize);
     }
     /** draw with explicit font/size (no state change) */
-    drawStringWith(x2, y, s, font, size) {
-      this._text(x2, y, s, font, size);
+    drawStringWith(x, y, s, font, size) {
+      this._text(x, y, s, font, size);
     }
     // ---- destinations, links, outlines
     bookmarkPage(name, left = 0, top = 0) {
@@ -3477,14 +3477,14 @@ var SMgen = (() => {
       this.outline.push({ title, key, level, closed });
     }
     // ---- images
-    drawImage(img, x2, y, w, h) {
+    drawImage(img, x, y, w, h) {
       let id = this.imgKey.get(img);
       if (!id) {
         id = "Im" + (this.imgKey.size + 1);
         this.imgKey.set(img, id);
         this.images.set(id, img);
       }
-      this._e("q " + [w, 0, 0, h, x2, y].map(fx).join(" ") + " cm /" + id + " Do Q");
+      this._e("q " + [w, 0, 0, h, x, y].map(fx).join(" ") + " cm /" + id + " Do Q");
     }
     // ---- serialisation
     save() {
@@ -3520,8 +3520,8 @@ var SMgen = (() => {
         for (const g of gids) w += g + " [" + fx(t.advance(g)) + "] ";
         const cid = add("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /" + tag + "+" + f.psName + " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor " + fd2 + " 0 R /DW " + fx(t.defaultWidth) + " /W [" + w + "] /CIDToGIDMap /Identity >>");
         let cm = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Adobe-Identity-UCS def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange\n";
-        for (let i2 = 0; i2 < gids.length; i2 += 100) {
-          const ch = gids.slice(i2, i2 + 100);
+        for (let i = 0; i < gids.length; i += 100) {
+          const ch = gids.slice(i, i + 100);
           cm += ch.length + " beginbfchar\n";
           for (const g of ch) {
             const cp = u.get(g);
@@ -3556,7 +3556,7 @@ var SMgen = (() => {
       const pgs = this.pages.length && !this.pages[this.pages.length - 1].ops.length && !this.pages[this.pages.length - 1].annots.length && this.pages.length > 1 ? this.pages.slice(0, -1) : this.pages;
       const pageIdx = /* @__PURE__ */ new Map();
       const reservedPages = pgs.map(() => reserve());
-      pgs.forEach((pg, i2) => {
+      pgs.forEach((pg, i) => {
         const content = add(stream("", utf8(pg.ops.join("\n"))));
         const annots = [];
         for (const a of pg.annots) {
@@ -3564,8 +3564,8 @@ var SMgen = (() => {
           if (a.uri) annots.push(add("<< /Type /Annot /Subtype /Link /Rect [" + r + "] /Border [0 0 0] /A << /S /URI /URI " + pdfStr(a.uri) + " >> >>"));
           else if (this.dests.has(a.dest)) annots.push(add("<< /Type /Annot /Subtype /Link /Rect [" + r + "] /Border [0 0 0] /Dest " + pdfStr(a.dest) + " >>"));
         }
-        set(reservedPages[i2], "<< /Type /Page /Parent " + pagesN + " 0 R /MediaBox [0 0 " + fx(this.W) + " " + fx(this.H) + "] /Resources " + resN + " 0 R /Contents " + content + " 0 R" + (annots.length ? " /Annots [" + annots.map((n) => n + " 0 R").join(" ") + "]" : "") + " >>");
-        pageNs.push(reservedPages[i2]);
+        set(reservedPages[i], "<< /Type /Page /Parent " + pagesN + " 0 R /MediaBox [0 0 " + fx(this.W) + " " + fx(this.H) + "] /Resources " + resN + " 0 R /Contents " + content + " 0 R" + (annots.length ? " /Annots [" + annots.map((n) => n + " 0 R").join(" ") + "]" : "") + " >>");
+        pageNs.push(reservedPages[i]);
       });
       set(pagesN, "<< /Type /Pages /Count " + pageNs.length + " /Kids [" + pageNs.map((n) => n + " 0 R").join(" ") + "] >>");
       const names = [...this.dests.keys()].filter((k) => this.dests.get(k).page < pageNs.length).sort();
@@ -3590,8 +3590,8 @@ var SMgen = (() => {
         }
         const count = (nd) => nd.kids.reduce((s, k) => s + 1 + (k.it.closed ? 0 : count(k)), 0);
         for (const nd of nodes) {
-          const sib = nd.parent ? nd.parent.kids : tops, i2 = sib.indexOf(nd), d = this.dests.get(nd.it.key);
-          set(nd.n, "<< /Title " + pdfStr(nd.it.title) + " /Parent " + (nd.parent ? nd.parent.n : root) + " 0 R" + (i2 > 0 ? " /Prev " + sib[i2 - 1].n + " 0 R" : "") + (i2 < sib.length - 1 ? " /Next " + sib[i2 + 1].n + " 0 R" : "") + (nd.kids.length ? " /First " + nd.kids[0].n + " 0 R /Last " + nd.kids[nd.kids.length - 1].n + " 0 R /Count " + (nd.it.closed ? -nd.kids.length : count(nd)) : "") + " /Dest [" + pageNs[d.page] + " 0 R /XYZ " + fx(d.left) + " " + fx(d.top) + " null] >>");
+          const sib = nd.parent ? nd.parent.kids : tops, i = sib.indexOf(nd), d = this.dests.get(nd.it.key);
+          set(nd.n, "<< /Title " + pdfStr(nd.it.title) + " /Parent " + (nd.parent ? nd.parent.n : root) + " 0 R" + (i > 0 ? " /Prev " + sib[i - 1].n + " 0 R" : "") + (i < sib.length - 1 ? " /Next " + sib[i + 1].n + " 0 R" : "") + (nd.kids.length ? " /First " + nd.kids[0].n + " 0 R /Last " + nd.kids[nd.kids.length - 1].n + " 0 R /Count " + (nd.it.closed ? -nd.kids.length : count(nd)) : "") + " /Dest [" + pageNs[d.page] + " 0 R /XYZ " + fx(d.left) + " " + fx(d.top) + " null] >>");
         }
         set(root, "<< /Type /Outlines /First " + tops[0].n + " 0 R /Last " + tops[tops.length - 1].n + " 0 R /Count " + tops.reduce((s, k) => s + 1 + (k.it.closed ? 0 : count(k)), 0) + " >>");
         outlines = " /Outlines " + root + " 0 R" + (this._outlineOpen ? " /PageMode /UseOutlines" : "");
@@ -3606,9 +3606,9 @@ var SMgen = (() => {
       };
       push(utf8("%PDF-1.5\n%âãÏÓ\n"));
       const offs = [];
-      objs.forEach((o, i2) => {
+      objs.forEach((o, i) => {
         offs.push(pos);
-        push(utf8(i2 + 1 + " 0 obj\n"));
+        push(utf8(i + 1 + " 0 obj\n"));
         if (typeof o === "string") push(utf8(o));
         else {
           push(utf8("<< " + o.dict.replace(/^\s+/, "") + " >>\nstream\n"));
@@ -3618,9 +3618,9 @@ var SMgen = (() => {
         push(utf8("\nendobj\n"));
       });
       const xref = pos;
-      let x2 = "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
-      for (const o of offs) x2 += String(o).padStart(10, "0") + " 00000 n \n";
-      push(utf8(x2 + "trailer\n<< /Size " + (objs.length + 1) + " /Root " + catalog2 + " 0 R /Info " + infoN + " 0 R >>\nstartxref\n" + xref + "\n%%EOF\n"));
+      let x = "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+      for (const o of offs) x += String(o).padStart(10, "0") + " 00000 n \n";
+      push(utf8(x + "trailer\n<< /Size " + (objs.length + 1) + " /Root " + catalog2 + " 0 R /Info " + infoN + " 0 R >>\nstartxref\n" + xref + "\n%%EOF\n"));
       const out = new Uint8Array(pos);
       let q = 0;
       for (const c of chunks) {
@@ -3654,8 +3654,8 @@ var SMgen = (() => {
           registerFont(rn + "-" + k, b3);
           return rn + "-" + k;
         };
-        const r = mk("r", f.regular), b = f.bold ? mk("b", f.bold) : r, i2 = f.italic ? mk("i", f.italic) : r, bi = f.boldItalic ? mk("bi", f.boldItalic) : f.bold ? b : i2;
-        registerFontFamily(r, { normal: r, bold: b, italic: i2, boldItalic: bi });
+        const r = mk("r", f.regular), b = f.bold ? mk("b", f.bold) : r, i = f.italic ? mk("i", f.italic) : r, bi = f.boldItalic ? mk("bi", f.boldItalic) : f.bold ? b : i;
+        registerFontFamily(r, { normal: r, bold: b, italic: i, boldItalic: bi });
       }
       return rn + "-r";
     }
@@ -3684,9 +3684,9 @@ var SMgen = (() => {
   };
   var lumi = (h) => 0.299 * parseInt(h.slice(1, 3), 16) / 255 + 0.587 * parseInt(h.slice(3, 5), 16) / 255 + 0.114 * parseInt(h.slice(5, 7), 16) / 255;
   var Pen = class _Pen {
-    constructor(c, x2, y, th, stats = null) {
+    constructor(c, x, y, th, stats = null) {
       this.c = c;
-      this.x = x2;
+      this.x = x;
       this.y = y;
       this.th = th;
       this.stats = stats || { ink: 0 };
@@ -3704,7 +3704,7 @@ var SMgen = (() => {
     _ink(fill, area) {
       if (typeof fill === "string" && fill !== "paper") this.stats.ink += area * (1 - lumi(this.th.hex(fill)));
     }
-    rect(x2, y, w, h, { fill = null, stroke = null, sw: sw3 = 0.5, r = 0, dash = null, alpha: alpha2 = null } = {}) {
+    rect(x, y, w, h, { fill = null, stroke = null, sw: sw3 = 0.5, r = 0, dash = null, alpha: alpha2 = null } = {}) {
       [fill, stroke, sw3] = this._saver(fill, w * h, stroke, sw3);
       const c = this.c;
       c.saveState();
@@ -3718,7 +3718,7 @@ var SMgen = (() => {
       }
       if (dash) c.setDash(dash);
       if (alpha2 !== null) c.setFillAlpha(alpha2);
-      const px = this.x + x2, py = this.y - y - h;
+      const px = this.x + x, py = this.y - y - h;
       if (r > 0) c.roundRect(px, py, w, h, Math.min(r, w / 2, h / 2), stroke ? 1 : 0, fill ? 1 : 0);
       else c.rect(px, py, w, h, stroke ? 1 : 0, fill ? 1 : 0);
       c.restoreState();
@@ -3760,7 +3760,7 @@ var SMgen = (() => {
       if (dash) c.setDash(dash);
       const p = c.beginPath();
       p.moveTo(this.x + pts[0][0], this.y - pts[0][1]);
-      for (const [x2, y] of pts.slice(1)) p.lineTo(this.x + x2, this.y - y);
+      for (const [x, y] of pts.slice(1)) p.lineTo(this.x + x, this.y - y);
       if (close) p.close();
       c.drawPath(p, stroke ? 1 : 0, fill ? 1 : 0);
       c.restoreState();
@@ -3787,28 +3787,28 @@ var SMgen = (() => {
       c.drawPath(p, 1, 0);
       c.restoreState();
     }
-    dest(name, x2 = 0, y = 0) {
+    dest(name, x = 0, y = 0) {
       const d = this.stats.dests || (this.stats.dests = /* @__PURE__ */ new Set());
       if (d.has(name)) return;
       d.add(name);
-      this.c.bookmarkPage(name, this.x + x2, this.y - y + 2);
+      this.c.bookmarkPage(name, this.x + x, this.y - y + 2);
     }
-    link(name, x2, y, w, h, dead = null) {
+    link(name, x, y, w, h, dead = null) {
       if (dead && dead.has(name)) return;
-      this.c.linkRect(name, [this.x + x2, this.y - y - h, this.x + x2 + w, this.y - y]);
+      this.c.linkRect(name, [this.x + x, this.y - y - h, this.x + x + w, this.y - y]);
     }
-    text(x2, y, s, font, size, color = "ink", anchor = "l") {
+    text(x, y, s, font, size, color = "ink", anchor = "l") {
       if (color === "paper" && this.th.ink_saver) color = "ink";
       const c = this.c;
       c.saveState();
       c.setFillColor(this.col(color));
       c.setFont(font, size);
-      const px = this.x + x2, py = this.y - y;
+      const px = this.x + x, py = this.y - y;
       ({ l: c.drawString, c: c.drawCentredString, r: c.drawRightString })[anchor].call(c, px, py, s);
       c.restoreState();
     }
-    para(p, x2, y) {
-      p.drawOn(this.c, this.x + x2, this.y - y - p.height);
+    para(p, x, y) {
+      p.drawOn(this.c, this.x + x, this.y - y - p.height);
     }
     wedge(cx, cy, r, a0, a1, { fill = null, stroke = null, sw: sw3 = 0.5 } = {}) {
       [fill, stroke, sw3] = this._saver(fill, Math.PI * r * r * Math.abs(a1 - a0) / 360, stroke, sw3);
@@ -3823,17 +3823,17 @@ var SMgen = (() => {
       c.wedge(px - r, py - r, px + r, py + r, a0, a1 - a0, stroke ? 1 : 0, fill ? 1 : 0);
       c.restoreState();
     }
-    hatch(x2, y, w, h, idx, color = "ink", fill = "paper") {
+    hatch(x, y, w, h, idx, color = "ink", fill = "paper") {
       const c = this.c;
       c.saveState();
       c.setFillColor(this.col(fill));
-      c.rect(this.x + x2, this.y - y - h, w, h, 0, 1);
+      c.rect(this.x + x, this.y - y - h, w, h, 0, 1);
       const p = c.beginPath();
-      p.rect(this.x + x2, this.y - y - h, w, h);
+      p.rect(this.x + x, this.y - y - h, w, h);
       c.clipPath(p, 0, 0);
       c.setStrokeColor(this.col(color));
       c.setLineWidth(0.5);
-      const k = (idx % 6 + 6) % 6, step = this.th.ink_saver ? 4.4 : 3, X = this.x + x2, Y = this.y - y - h;
+      const k = (idx % 6 + 6) % 6, step = this.th.ink_saver ? 4.4 : 3, X = this.x + x, Y = this.y - y - h;
       if (k === 0 || k === 4) for (let t = -h; t < w; t += step) c.line(X + t, Y, X + t + h, Y + h);
       if (k === 1 || k === 4) for (let t = 0; t < w + h; t += step) c.line(X + t, Y, X + t - h, Y + h);
       if (k === 3) for (let t = 0; t < h; t += step) c.line(X, Y + t, X + w, Y + t);
@@ -3857,24 +3857,24 @@ var SMgen = (() => {
     }
   };
   function vstack(items, gap = 0) {
-    items = items.filter((i2) => i2 !== null && i2 !== void 0 && i2.h > 0);
+    items = items.filter((i) => i !== null && i !== void 0 && i.h > 0);
     if (!items.length) return new Item(0);
-    const h = sum(items.map((i2) => i2.h)) + gap * (items.length - 1);
-    const bm = (items.find((i2) => i2.bm) || {}).bm || null;
+    const h = sum(items.map((i) => i.h)) + gap * (items.length - 1);
+    const bm = (items.find((i) => i.bm) || {}).bm || null;
     const draw = (pen) => {
       let y = 0;
-      for (const i2 of items) {
-        i2.draw(pen.sub(0, y));
-        y += i2.h + gap;
+      for (const i of items) {
+        i.draw(pen.sub(0, y));
+        y += i.h + gap;
       }
     };
     return new Item(h, draw, null, bm);
   }
   function grid(cells, widths, gap = 0, vgap = 0) {
     const n = widths.length, rows = [];
-    for (let i2 = 0; i2 < cells.length; i2 += n) rows.push(cells.slice(i2, i2 + n));
+    for (let i = 0; i < cells.length; i += n) rows.push(cells.slice(i, i + n));
     const rh = rows.map((r) => maxOf(r.filter((c) => c).map((c) => c.h).concat([0])));
-    const xs = widths.map((_, i2) => sum(widths.slice(0, i2)) + gap * i2);
+    const xs = widths.map((_, i) => sum(widths.slice(0, i)) + gap * i);
     const h = sum(rh) + vgap * Math.max(0, rows.length - 1);
     const draw = (pen) => {
       let y = 0;
@@ -3889,13 +3889,13 @@ var SMgen = (() => {
   }
   function resolveCols(spec, w, weights = null, gap = 0, em = 9) {
     const n = spec.length, avail = w - gap * (n - 1), out = new Array(n).fill(null), fr = new Array(n).fill(0);
-    spec.forEach((s, i2) => {
-      if (s === null || s === void 0 || s === "auto") fr[i2] = weights ? weights[i2] : 1;
-      else if (typeof s === "string" && s.trim().endsWith("fr")) fr[i2] = parseFloat(s.trim().slice(0, -2) || "1");
-      else out[i2] = parseLen(s, { pct: avail, em }) || 0;
+    spec.forEach((s, i) => {
+      if (s === null || s === void 0 || s === "auto") fr[i] = weights ? weights[i] : 1;
+      else if (typeof s === "string" && s.trim().endsWith("fr")) fr[i] = parseFloat(s.trim().slice(0, -2) || "1");
+      else out[i] = parseLen(s, { pct: avail, em }) || 0;
     });
-    const used = sum(out.filter((x2) => x2 !== null)), rem = Math.max(0, avail - used), tot = sum(fr) || 1;
-    return out.map((o, i2) => o !== null ? o : rem * fr[i2] / tot);
+    const used = sum(out.filter((x) => x !== null)), rem = Math.max(0, avail - used), tot = sum(fr) || 1;
+    return out.map((o, i) => o !== null ? o : rem * fr[i] / tot);
   }
   var ENT = { amp: "&", lt: "<", gt: ">", nbsp: " ", quot: '"', apos: "'" };
   var decodeEnt = (s) => s.replace(/&(#x[0-9a-fA-F]+|#\d+|\w+);/g, (m, e) => e[0] === "#" ? String.fromCodePoint(e[1] === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : has(ENT, e) ? ENT[e] : m);
@@ -3976,8 +3976,8 @@ var SMgen = (() => {
         continue;
       }
       const parts = f.text.split(WSRE);
-      parts.forEach((p, i2) => {
-        if (i2 > 0) endWord();
+      parts.forEach((p, i) => {
+        if (i > 0) endWord();
         if (p) {
           if (!cur) cur = { pieces: [] };
           cur.pieces.push({ f, text: p });
@@ -4074,7 +4074,7 @@ var SMgen = (() => {
       this.height = lines.length * st.leading;
       return [availWidth, this.height];
     }
-    drawOn(c, x2, y) {
+    drawOn(c, x, y) {
       const st = this.style, lines = this.lines;
       if (!lines.length) return;
       c.saveState();
@@ -4084,7 +4084,7 @@ var SMgen = (() => {
       lines.forEach((ln2, li) => {
         const off = st.leftIndent + (li === 0 ? st.firstLineIndent : 0), nw = ln2.words.length;
         const last = li === lines.length - 1 || ln2.forced;
-        let ws = 0, startX = x2 + off;
+        let ws = 0, startX = x + off;
         const justify = st.alignment === "justify" && !last && nw > 1;
         if (justify) ws = ln2.extra / (nw - 1);
         else if (st.alignment === "center") startX += ln2.extra / 2;
@@ -4175,8 +4175,8 @@ var SMgen = (() => {
       this.p.height = this.h;
       this.width = w;
     }
-    draw(pen, x2, y) {
-      pen.para(this.p, x2, y);
+    draw(pen, x, y) {
+      pen.para(this.p, x, y);
     }
   };
   function table(ctx, w, rows, { colspec = null, header = true, zebra = false, aligns = null, hl_col = null, size = null, pad = null, bold_first = false, header_fill = "accent.soft", rowfills = null, weights = null } = {}) {
@@ -4220,11 +4220,11 @@ var SMgen = (() => {
         else if (rowfills && rowfills[ri]) fill = rowfills[ri];
         else if (zebra && ri % 2 === 0) fill = "muted.soft";
         if (fill) pen.rect(0, y, w, rh[ri], { fill });
-        let x2 = 0;
+        let x = 0;
         row.forEach((it, j) => {
-          if (hl_col !== null && j === hl_col && !(header && ri === 0)) pen.rect(x2, y, cw[j], rh[ri], { fill: "accent.soft" });
-          it.draw(pen.sub(x2 + pad, y + pad));
-          x2 += cw[j];
+          if (hl_col !== null && j === hl_col && !(header && ri === 0)) pen.rect(x, y, cw[j], rh[ri], { fill: "accent.soft" });
+          it.draw(pen.sub(x + pad, y + pad));
+          x += cw[j];
         });
         y += rh[ri];
         if (ri < cells.length - 1) pen.line(0, y, w, y, "rule", ctx.th.hair);
@@ -4237,7 +4237,7 @@ var SMgen = (() => {
 
   // src/expand.js
   var MAX_DEPTH = 8;
-  var lk = (bid, i2) => bid + "" + i2;
+  var lk = (bid, i) => bid + "" + i;
   function interp(v, scope) {
     if (isStr(v)) {
       const keys = Object.keys(scope).map(escapeRe).join("|");
@@ -4252,18 +4252,18 @@ var SMgen = (() => {
       if (fm) return look(fm);
       return v.replace(new RegExp(body, "g"), (...a) => pyStr(look(a)));
     }
-    if (Array.isArray(v)) return v.map((x2) => interp(x2, scope));
+    if (Array.isArray(v)) return v.map((x) => interp(x, scope));
     if (isObj(v)) {
       const o = {};
-      for (const [k, x2] of Object.entries(v)) o[k] = interp(x2, scope);
+      for (const [k, x] of Object.entries(v)) o[k] = interp(x, scope);
       return o;
     }
     return v;
   }
-  function num(x2) {
-    if (x2 === null || x2 === void 0 || x2 === "") return x2 === "" ? x2 : x2;
-    const f = Number(x2);
-    return Number.isNaN(f) || typeof x2 === "object" ? x2 : typeof x2 === "string" && x2.trim() === "" ? x2 : f;
+  function num(x) {
+    if (x === null || x === void 0 || x === "") return x === "" ? x : x;
+    const f = Number(x);
+    return Number.isNaN(f) || typeof x === "object" ? x : typeof x === "string" && x.trim() === "" ? x : f;
   }
   function expandBlocks(blocks, project, depth = 0, prefix = "") {
     if (depth > MAX_DEPTH) throw new SmgenError("macro depth exceeds " + MAX_DEPTH, EXIT.LINT, "E_MACRO_DEPTH");
@@ -4282,9 +4282,9 @@ var SMgen = (() => {
         let tpl2 = has(comp, "template") ? comp.template : comp.blocks;
         tpl2 = Array.isArray(tpl2) ? tpl2 : [tpl2];
         const res = expandBlocks(interp(deepcopy(tpl2), { p: params }), project, depth + 1, (b.id || "use") + ".");
-        res.forEach((r, i2) => {
+        res.forEach((r, i) => {
           if (b.layout && isObj(r)) r.layout = Object.assign({}, b.layout, r.layout || {});
-          if (isObj(r) && !r.id) r.id = (b.id || "use") + "." + (i2 + 1);
+          if (isObj(r) && !r.id) r.id = (b.id || "use") + "." + (i + 1);
         });
         out.push(...res);
       } else if (t === "repeat") {
@@ -4306,14 +4306,14 @@ var SMgen = (() => {
         const tpl2 = b.template, bid = b.id || "rep";
         if (b.into) {
           const blk = deepcopy(tpl2), itemT = blk[b.into][0];
-          blk[b.into] = rows.map((r, i2) => interp(deepcopy(itemT), { [v]: r, index: i2 + 1 }));
+          blk[b.into] = rows.map((r, i) => interp(deepcopy(itemT), { [v]: r, index: i + 1 }));
           if (!has(blk, "id")) blk.id = bid;
           if (b.layout) blk.layout = Object.assign({}, b.layout, blk.layout || {});
           out.push(...expandBlocks([blk], project, depth + 1));
         } else {
-          rows.forEach((r, i2) => {
-            const blk = interp(deepcopy(tpl2), { [v]: r, index: i2 + 1 });
-            blk.id = bid + "." + (i2 + 1);
+          rows.forEach((r, i) => {
+            const blk = interp(deepcopy(tpl2), { [v]: r, index: i + 1 });
+            blk.id = bid + "." + (i + 1);
             if (b.layout) blk.layout = Object.assign({}, b.layout, blk.layout || {});
             out.push(...expandBlocks([blk], project, depth + 1));
           });
@@ -4376,7 +4376,7 @@ var SMgen = (() => {
       const rnd = new PyRandom(parseInt(sha256(b.id + ":" + seed).slice(0, 12), 16));
       for (let k = 0; k < 5; k++) {
         rnd.shuffle(order);
-        if (order.some((v, i2) => v !== i2)) break;
+        if (order.some((v, i) => v !== i)) break;
       }
     }
     return order;
@@ -4387,15 +4387,15 @@ var SMgen = (() => {
     for (const b of walkFlat(blocks)) {
       const t = b.type, bid = b.id;
       if (t === "qa") {
-        (b.items || []).forEach((it, i2) => {
+        (b.items || []).forEach((it, i) => {
           q++;
-          labels.set(lk(bid, i2), "Q" + q);
+          labels.set(lk(bid, i), "Q" + q);
           if (it.a !== void 0 && it.a !== null) entries.push({ label: "Q" + q, text: it.a, block: bid });
         });
       } else if (t === "practice") {
-        (b.problems || []).forEach((pr, i2) => {
+        (b.problems || []).forEach((pr, i) => {
           p++;
-          labels.set(lk(bid, i2), "P" + p);
+          labels.set(lk(bid, i), "P" + p);
           if (pr.solution !== void 0 && pr.solution !== null) entries.push({ label: "P" + p, text: pr.solution, block: bid });
           (pr.parts || []).forEach((pt, j) => {
             const lab = "P" + p + "(" + (pt.label || String.fromCharCode(97 + j)) + ")";
@@ -4407,16 +4407,16 @@ var SMgen = (() => {
         labels.set(lk(bid, "cloze"), "C" + c);
         const txt = Array.isArray(b.text) ? inlineToMd(b.text) : b.text || "";
         const ans = [...txt.matchAll(/\{\{c(\d+)::(.+?)\}\}/g)].map((m) => [m[1], m[2]]);
-        if (ans.length) entries.push({ label: "C" + c, text: ans.map(([a, x2]) => "**" + a + "** " + x2).join("  ·  "), block: bid });
+        if (ans.length) entries.push({ label: "C" + c, text: ans.map(([a, x]) => "**" + a + "** " + x).join("  ·  "), block: bid });
       } else if (t === "matching") {
         mcount++;
         const order = matchingOrder(b, seed);
         labels.set(lk(bid, "matching"), "M" + mcount);
-        entries.push({ label: "M" + mcount, text: order.map((_, i2) => i2 + 1 + "→" + String.fromCharCode(97 + order.indexOf(i2))).join("  ·  "), block: bid });
+        entries.push({ label: "M" + mcount, text: order.map((_, i) => i + 1 + "→" + String.fromCharCode(97 + order.indexOf(i))).join("  ·  "), block: bid });
       } else if (t === "flashcards") {
-        (b.cards || []).forEach((cd, i2) => {
+        (b.cards || []).forEach((cd, i) => {
           f++;
-          labels.set(lk(bid, i2), "F" + f);
+          labels.set(lk(bid, i), "F" + f);
           entries.push({ label: "F" + f, text: cd.back, block: bid });
         });
       }
@@ -4491,9 +4491,9 @@ var SMgen = (() => {
       for (let y = 0; y < ph; y++) {
         const ft = data2[off++], row = data2.slice(off, off + stride);
         off += stride;
-        for (let i2 = 0; i2 < stride; i2++) {
-          const a = i2 >= bpp ? row[i2 - bpp] : 0, b = prev[i2], c = i2 >= bpp ? prev[i2 - bpp] : 0;
-          let v = row[i2];
+        for (let i = 0; i < stride; i++) {
+          const a = i >= bpp ? row[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
+          let v = row[i];
           if (ft === 1) v += a;
           else if (ft === 2) v += b;
           else if (ft === 3) v += a + b >> 1;
@@ -4501,33 +4501,33 @@ var SMgen = (() => {
             const pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c);
             v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
           }
-          row[i2] = v & 255;
+          row[i] = v & 255;
         }
-        for (let x2 = 0; x2 < pw; x2++) for (let k = 0; k < chan; k++) {
+        for (let x = 0; x < pw; x++) for (let k = 0; k < chan; k++) {
           let s;
-          if (depth === 8) s = row[x2 * chan + k];
-          else if (depth === 16) s = row[(x2 * chan + k) * 2];
+          if (depth === 8) s = row[x * chan + k];
+          else if (depth === 16) s = row[(x * chan + k) * 2];
           else {
-            const bit = (x2 * chan + k) * depth, byte = row[bit >> 3], sh = 8 - depth - (bit & 7);
+            const bit = (x * chan + k) * depth, byte = row[bit >> 3], sh = 8 - depth - (bit & 7);
             s = byte >> sh & (1 << depth) - 1;
             if (ct !== 3) s = Math.round(s * 255 / ((1 << depth) - 1));
           }
-          place(x2, y, k, s);
+          place(x, y, k, s);
         }
         prev = row;
       }
       return off;
     };
-    if (!il) pass(raw, 0, w, h, (x2, y, k, s) => {
-      px[(y * w + x2) * chan + k] = s;
+    if (!il) pass(raw, 0, w, h, (x, y, k, s) => {
+      px[(y * w + x) * chan + k] = s;
     });
     else {
       let off = 0;
       for (const [x0, y0, dx, dy] of [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]) {
         const pw = Math.ceil((w - x0) / dx), ph = Math.ceil((h - y0) / dy);
         if (pw <= 0 || ph <= 0) continue;
-        off = pass(raw, off, pw, ph, (x2, y, k, s) => {
-          px[((y0 + y * dy) * w + (x0 + x2 * dx)) * chan + k] = s;
+        off = pass(raw, off, pw, ph, (x, y, k, s) => {
+          px[((y0 + y * dy) * w + (x0 + x * dx)) * chan + k] = s;
         });
       }
     }
@@ -4536,43 +4536,43 @@ var SMgen = (() => {
     if (ct === 0 || ct === 4) {
       comps = 1;
       data = new Uint8Array(n);
-      for (let i2 = 0; i2 < n; i2++) data[i2] = px[i2 * chan];
+      for (let i = 0; i < n; i++) data[i] = px[i * chan];
       if (ct === 4) {
         alpha2 = new Uint8Array(n);
-        for (let i2 = 0; i2 < n; i2++) alpha2[i2] = px[i2 * chan + 1];
+        for (let i = 0; i < n; i++) alpha2[i] = px[i * chan + 1];
       }
     } else if (ct === 2 || ct === 6) {
       comps = 3;
       data = new Uint8Array(n * 3);
-      for (let i2 = 0; i2 < n; i2++) {
-        data[i2 * 3] = px[i2 * chan];
-        data[i2 * 3 + 1] = px[i2 * chan + 1];
-        data[i2 * 3 + 2] = px[i2 * chan + 2];
+      for (let i = 0; i < n; i++) {
+        data[i * 3] = px[i * chan];
+        data[i * 3 + 1] = px[i * chan + 1];
+        data[i * 3 + 2] = px[i * chan + 2];
       }
       if (ct === 6) {
         alpha2 = new Uint8Array(n);
-        for (let i2 = 0; i2 < n; i2++) alpha2[i2] = px[i2 * 4 + 3];
+        for (let i = 0; i < n; i++) alpha2[i] = px[i * 4 + 3];
       }
     } else {
       if (!plte) throw new Error("PNG palette missing");
       comps = 3;
       data = new Uint8Array(n * 3);
       if (trns) alpha2 = new Uint8Array(n);
-      for (let i2 = 0; i2 < n; i2++) {
-        const ix = px[i2];
-        data[i2 * 3] = plte[ix * 3];
-        data[i2 * 3 + 1] = plte[ix * 3 + 1];
-        data[i2 * 3 + 2] = plte[ix * 3 + 2];
-        if (alpha2) alpha2[i2] = ix < trns.length ? trns[ix] : 255;
+      for (let i = 0; i < n; i++) {
+        const ix = px[i];
+        data[i * 3] = plte[ix * 3];
+        data[i * 3 + 1] = plte[ix * 3 + 1];
+        data[i * 3 + 2] = plte[ix * 3 + 2];
+        if (alpha2) alpha2[i] = ix < trns.length ? trns[ix] : 255;
       }
     }
     if (!alpha2 && trns && (ct === 0 || ct === 2) && depth <= 8) {
       alpha2 = new Uint8Array(n).fill(255);
       const key = ct === 0 ? [trns[1]] : [trns[1], trns[3], trns[5]];
-      for (let i2 = 0; i2 < n; i2++) {
+      for (let i = 0; i < n; i++) {
         let hit = true;
-        for (let k = 0; k < comps; k++) if (data[i2 * comps + k] !== key[k]) hit = false;
-        if (hit) alpha2[i2] = 0;
+        for (let k = 0; k < comps; k++) if (data[i * comps + k] !== key[k]) hit = false;
+        if (hit) alpha2[i] = 0;
       }
     }
     return { width: w, height: h, comps, data, alpha: alpha2, getSize() {
@@ -4593,11 +4593,11 @@ var SMgen = (() => {
     return r;
   };
   var dataCodewords = (v) => Math.floor(rawModules(v) / 8) - ECC_PER_BLOCK[v] * NUM_BLOCKS[v];
-  function rsMul(x2, y) {
+  function rsMul(x, y) {
     let z = 0;
-    for (let i2 = 7; i2 >= 0; i2--) {
+    for (let i = 7; i >= 0; i--) {
       z = z << 1 ^ (z >>> 7) * 285;
-      z ^= (y >>> i2 & 1) * x2;
+      z ^= (y >>> i & 1) * x;
     }
     return z;
   }
@@ -4605,7 +4605,7 @@ var SMgen = (() => {
     const r = new Array(deg).fill(0);
     r[deg - 1] = 1;
     let root = 1;
-    for (let i2 = 0; i2 < deg; i2++) {
+    for (let i = 0; i < deg; i++) {
       for (let j = 0; j < r.length; j++) {
         r[j] = rsMul(r[j], root);
         if (j + 1 < r.length) r[j] ^= r[j + 1];
@@ -4619,8 +4619,8 @@ var SMgen = (() => {
     for (const b of data) {
       const f = b ^ r.shift();
       r.push(0);
-      div.forEach((c, i2) => {
-        r[i2] ^= rsMul(c, f);
+      div.forEach((c, i) => {
+        r[i] ^= rsMul(c, f);
       });
     }
     return r;
@@ -4635,7 +4635,7 @@ var SMgen = (() => {
     if (ver > 40) throw new Error("QR data too long");
     const bits2 = [];
     const put = (v, n) => {
-      for (let i3 = n - 1; i3 >= 0; i3--) bits2.push(v >>> i3 & 1);
+      for (let i2 = n - 1; i2 >= 0; i2--) bits2.push(v >>> i2 & 1);
     };
     put(4, 4);
     put(bytes.length, ver < 10 ? 8 : 16);
@@ -4645,38 +4645,38 @@ var SMgen = (() => {
     put(0, (8 - bits2.length % 8) % 8);
     for (let pad = 236; bits2.length < capBits; pad ^= 236 ^ 17) put(pad, 8);
     const data = [];
-    for (let i3 = 0; i3 < bits2.length; i3 += 8) {
+    for (let i2 = 0; i2 < bits2.length; i2 += 8) {
       let b = 0;
-      for (let k2 = 0; k2 < 8; k2++) b = b << 1 | bits2[i3 + k2];
+      for (let k2 = 0; k2 < 8; k2++) b = b << 1 | bits2[i2 + k2];
       data.push(b);
     }
     const nb = NUM_BLOCKS[ver], epb = ECC_PER_BLOCK[ver], raw = Math.floor(rawModules(ver) / 8), nShort = nb - raw % nb, shortLen = Math.floor(raw / nb);
     const blocks = [], div = rsDiv(epb);
     let k = 0;
-    for (let i3 = 0; i3 < nb; i3++) {
-      const dat = data.slice(k, k + shortLen - epb + (i3 < nShort ? 0 : 1));
+    for (let i2 = 0; i2 < nb; i2++) {
+      const dat = data.slice(k, k + shortLen - epb + (i2 < nShort ? 0 : 1));
       k += dat.length;
       const ecc = rsRem(dat, div);
-      if (i3 < nShort) dat.push(0);
+      if (i2 < nShort) dat.push(0);
       blocks.push(dat.concat(ecc));
     }
     const all = [];
-    for (let i3 = 0; i3 < blocks[0].length; i3++) blocks.forEach((b, j) => {
-      if (i3 !== shortLen - epb || j >= nShort) all.push(b[i3]);
+    for (let i2 = 0; i2 < blocks[0].length; i2++) blocks.forEach((b, j) => {
+      if (i2 !== shortLen - epb || j >= nShort) all.push(b[i2]);
     });
     const size = ver * 4 + 17, mod = Array.from({ length: size }, () => new Array(size).fill(false)), fn = Array.from({ length: size }, () => new Array(size).fill(false));
-    const setF = (x2, y, d) => {
-      mod[y][x2] = d;
-      fn[y][x2] = true;
+    const setF = (x, y, d) => {
+      mod[y][x] = d;
+      fn[y][x] = true;
     };
-    for (let i3 = 0; i3 < size; i3++) {
-      setF(6, i3, i3 % 2 === 0);
-      setF(i3, 6, i3 % 2 === 0);
+    for (let i2 = 0; i2 < size; i2++) {
+      setF(6, i2, i2 % 2 === 0);
+      setF(i2, 6, i2 % 2 === 0);
     }
     const finder = (cx, cy) => {
       for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
-        const d = Math.max(Math.abs(dx), Math.abs(dy)), x2 = cx + dx, y = cy + dy;
-        if (x2 >= 0 && x2 < size && y >= 0 && y < size) setF(x2, y, d !== 2 && d !== 4);
+        const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < size && y >= 0 && y < size) setF(x, y, d !== 2 && d !== 4);
       }
     };
     finder(3, 3);
@@ -4688,51 +4688,51 @@ var SMgen = (() => {
       ap.push(6);
       for (let p = size - 7; ap.length < n; p -= step) ap.splice(1, 0, p);
     }
-    ap.forEach((ax, i3) => ap.forEach((ay, j) => {
-      if (i3 === 0 && j === 0 || i3 === 0 && j === ap.length - 1 || i3 === ap.length - 1 && j === 0) return;
+    ap.forEach((ax, i2) => ap.forEach((ay, j) => {
+      if (i2 === 0 && j === 0 || i2 === 0 && j === ap.length - 1 || i2 === ap.length - 1 && j === 0) return;
       for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) setF(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
     }));
     const drawFormat = (mask) => {
       let d = 1 << 3 | mask, r = d;
-      for (let i3 = 0; i3 < 10; i3++) r = r << 1 ^ (r >>> 9) * 1335;
+      for (let i2 = 0; i2 < 10; i2++) r = r << 1 ^ (r >>> 9) * 1335;
       const bitsF = (d << 10 | r) ^ 21522;
-      const g = (i3) => (bitsF >>> i3 & 1) !== 0;
-      for (let i3 = 0; i3 <= 5; i3++) setF(8, i3, g(i3));
+      const g = (i2) => (bitsF >>> i2 & 1) !== 0;
+      for (let i2 = 0; i2 <= 5; i2++) setF(8, i2, g(i2));
       setF(8, 7, g(6));
       setF(8, 8, g(7));
       setF(7, 8, g(8));
-      for (let i3 = 9; i3 < 15; i3++) setF(14 - i3, 8, g(i3));
-      for (let i3 = 0; i3 < 8; i3++) setF(size - 1 - i3, 8, g(i3));
-      for (let i3 = 8; i3 < 15; i3++) setF(8, size - 15 + i3, g(i3));
+      for (let i2 = 9; i2 < 15; i2++) setF(14 - i2, 8, g(i2));
+      for (let i2 = 0; i2 < 8; i2++) setF(size - 1 - i2, 8, g(i2));
+      for (let i2 = 8; i2 < 15; i2++) setF(8, size - 15 + i2, g(i2));
       setF(8, size - 8, true);
     };
     drawFormat(0);
     if (ver >= 7) {
       let r = ver;
-      for (let i3 = 0; i3 < 12; i3++) r = r << 1 ^ (r >>> 11) * 7973;
+      for (let i2 = 0; i2 < 12; i2++) r = r << 1 ^ (r >>> 11) * 7973;
       const bv = ver << 12 | r;
-      for (let i3 = 0; i3 < 18; i3++) {
-        const b = (bv >>> i3 & 1) !== 0, a = size - 11 + i3 % 3, c = Math.floor(i3 / 3);
+      for (let i2 = 0; i2 < 18; i2++) {
+        const b = (bv >>> i2 & 1) !== 0, a = size - 11 + i2 % 3, c = Math.floor(i2 / 3);
         setF(a, c, b);
         setF(c, a, b);
       }
     }
-    let i2 = 0;
+    let i = 0;
     for (let right = size - 1; right >= 1; right -= 2) {
       if (right === 6) right = 5;
       for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) {
-        const x2 = right - j, upward = (right + 1 & 2) === 0, y = upward ? size - 1 - vert : vert;
-        if (!fn[y][x2] && i2 < all.length * 8) {
-          mod[y][x2] = (all[i2 >>> 3] >>> 7 - (i2 & 7) & 1) !== 0;
-          i2++;
+        const x = right - j, upward = (right + 1 & 2) === 0, y = upward ? size - 1 - vert : vert;
+        if (!fn[y][x] && i < all.length * 8) {
+          mod[y][x] = (all[i >>> 3] >>> 7 - (i & 7) & 1) !== 0;
+          i++;
         }
       }
     }
     const applyMask = (m) => {
-      for (let y = 0; y < size; y++) for (let x2 = 0; x2 < size; x2++) {
-        if (fn[y][x2]) continue;
-        const inv = [(x2 + y) % 2 === 0, y % 2 === 0, x2 % 3 === 0, (x2 + y) % 3 === 0, (Math.floor(x2 / 3) + Math.floor(y / 2)) % 2 === 0, x2 * y % 2 + x2 * y % 3 === 0, (x2 * y % 2 + x2 * y % 3) % 2 === 0, ((x2 + y) % 2 + x2 * y % 3) % 2 === 0][m];
-        if (inv) mod[y][x2] = !mod[y][x2];
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        if (fn[y][x]) continue;
+        const inv = [(x + y) % 2 === 0, y % 2 === 0, x % 3 === 0, (x + y) % 3 === 0, (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, x * y % 2 + x * y % 3 === 0, (x * y % 2 + x * y % 3) % 2 === 0, ((x + y) % 2 + x * y % 3) % 2 === 0][m];
+        if (inv) mod[y][x] = !mod[y][x];
       }
     };
     const penalty = () => {
@@ -4749,10 +4749,10 @@ var SMgen = (() => {
         return p;
       };
       for (let y = 0; y < size; y++) res += runs(mod[y]);
-      for (let x2 = 0; x2 < size; x2++) res += runs(mod.map((r) => r[x2]));
-      for (let y = 0; y < size - 1; y++) for (let x2 = 0; x2 < size - 1; x2++) {
-        const c = mod[y][x2];
-        if (c === mod[y][x2 + 1] && c === mod[y + 1][x2] && c === mod[y + 1][x2 + 1]) res += 3;
+      for (let x = 0; x < size; x++) res += runs(mod.map((r) => r[x]));
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) {
+        const c = mod[y][x];
+        if (c === mod[y][x + 1] && c === mod[y + 1][x] && c === mod[y + 1][x + 1]) res += 3;
       }
       const pat = (line) => {
         let p = 0;
@@ -4764,7 +4764,7 @@ var SMgen = (() => {
         return p;
       };
       for (let y = 0; y < size; y++) res += pat(mod[y]);
-      for (let x2 = 0; x2 < size; x2++) res += pat(mod.map((r) => r[x2]));
+      for (let x = 0; x < size; x++) res += pat(mod.map((r) => r[x]));
       let dark = 0;
       for (const r of mod) for (const b of r) if (b) dark++;
       res += (Math.ceil(Math.abs(dark * 20 - size * size * 10) / (size * size)) - 1) * 10;
@@ -4783,7 +4783,7 @@ var SMgen = (() => {
     }
     applyMask(best);
     drawFormat(best);
-    return { size, get: (x2, y) => mod[y][x2] };
+    return { size, get: (x, y) => mod[y][x] };
   }
 
   // src/blocks.js
@@ -4814,8 +4814,8 @@ var SMgen = (() => {
       this.in_block = 0;
       this.build = buildBlock;
     }
-    label(bid, i2, d) {
-      return this.labels.has(lk(bid, i2)) ? this.labels.get(lk(bid, i2)) : d;
+    label(bid, i, d) {
+      return this.labels.has(lk(bid, i)) ? this.labels.get(lk(bid, i)) : d;
     }
     link(dest2, markup) {
       this.prep.links_wanted.add(dest2);
@@ -4882,10 +4882,15 @@ var SMgen = (() => {
     }
     para(text, w, { size = null, bold = false, italic = false, color = "ink", align = "left", raw = false, leading = null, left = 0, first = 0, font = null } = {}) {
       if (color === "paper" && this.th.ink_saver) color = "ink";
-      const sz = typeof size === "number" && size > 0 ? size : this.size(size);
+      let sz = typeof size === "number" && size > 0 ? size : this.size(size);
       let mk = raw ? text : this.m(text);
       try {
         const fn = bold ? this.f_bold : font || this.f_body, avail = Math.max(w, 8);
+        const widest = Math.max(0, ...splitWs(mk.replace(/<[^>]+>|&\w+;/g, "")).map((wd) => sw(wd, fn, sz)));
+        if (widest > avail + 0.5 && widest <= (avail + 0.5) * 1.3) {
+          const fit2 = sz * ((avail - 0.5) / widest) * 0.99;
+          if (fit2 >= Math.max(this.minfont, sz * 0.75)) sz = fit2;
+        }
         if (splitWs(mk.replace(/<[^>]+>|&\w+;/g, "")).some((wd) => sw(wd, fn, sz) > avail + 0.5)) this.prep.wb.add(wbKey(this.bid, this.density, this.scale));
       } catch (e) {
       }
@@ -4946,7 +4951,7 @@ var SMgen = (() => {
     const words = splitWs(plain(b.text));
     if (!words.length) words.push("");
     const lo = Math.max(ctx.minfont, sz * 0.62);
-    while (sz > lo && maxOf(words.map((x2) => sw(x2, ctx.f_bold, sz))) > w - 1) sz *= 0.95;
+    while (sz > lo && maxOf(words.map((x) => sw(x, ctx.f_bold, sz))) > w - 1) sz *= 0.95;
     return Math.max(ctx.minfont, sz);
   }
   function b_heading(ctx, b, w) {
@@ -4985,13 +4990,13 @@ var SMgen = (() => {
       const wr = textwrap(ln2.replace(/\t/g, "    "), maxc);
       lines.push(wr.length ? wr : [""]);
     }
-    const lead = sz * 1.25, hl = new Set(b.highlightLines || []), nl = sum(lines.map((x2) => x2.length)), h = nl * lead + 2 * pad;
+    const lead = sz * 1.25, hl = new Set(b.highlightLines || []), nl = sum(lines.map((x) => x.length)), h = nl * lead + 2 * pad;
     const draw = (pen) => {
       pen.rect(0, 0, w, h, { fill: "muted.soft", stroke: "rule", sw: ctx.th.hair, r: ctx.th.radius });
       let y = pad;
-      lines.forEach((wl, i2) => wl.forEach((s, k) => {
-        if (hl.has(i2 + 1)) pen.rect(pad / 2, y, w - pad, lead, { fill: "mark" });
-        if (gut && k === 0) pen.text(pad + gut - cw, y + sz, String(i2 + 1), ctx.f_mono, sz, "muted", "r");
+      lines.forEach((wl, i) => wl.forEach((s, k) => {
+        if (hl.has(i + 1)) pen.rect(pad / 2, y, w - pad, lead, { fill: "mark" });
+        if (gut && k === 0) pen.text(pad + gut - cw, y + sz, String(i + 1), ctx.f_mono, sz, "muted", "r");
         pen.text(pad + gut, y + sz, s, ctx.f_mono, sz, "ink");
         y += lead;
       }));
@@ -5003,7 +5008,7 @@ var SMgen = (() => {
     const p = ctx.para(mk, iw, { size: ctx.size(1), align: "center", raw: true });
     const parts = [new Item(p.h, (pen) => p.draw(pen, 0, 0), iw)];
     if (b.where) parts.push(ctx.text(b.where.map((v) => "<b>" + esc(v.sym) + "</b> = " + ctx.m(v.meaning || "") + (v.unit ? " (" + esc(v.unit) + ")" : "")).join("; "), iw, { size: -1, color: "muted", raw: true, align: "center" }));
-    if (b.uses) parts.push(ctx.text("using " + b.uses.map((i2) => ctx.eq_markup(i2)).join(", "), iw, { size: -1, color: "muted", raw: true, align: "center" }));
+    if (b.uses) parts.push(ctx.text("using " + b.uses.map((i) => ctx.eq_markup(i)).join(", "), iw, { size: -1, color: "muted", raw: true, align: "center" }));
     if (b.note) parts.push(ctx.text(b.note, iw, { size: -1, italic: true, color: "muted", align: "center" }));
     const inner = vstack(parts, ctx.sp(0.3));
     const draw = (pen) => {
@@ -5046,9 +5051,9 @@ var SMgen = (() => {
     const ind = indent2 || ctx.sp(ctx.th.list_indent * 1.1);
     mw = mw || ctx.sp(!isNum2 ? ctx.th.list_indent : ctx.th.list_indent * 1.35);
     let rows = [];
-    items.forEach((it, i2) => {
-      const txt = isObj(it) ? has(it, "text") ? it.text : "" : it, x2 = depth * ind;
-      rows.push([x2, markerFn(depth, i2), ctx.text(txt, w - x2 - mw), mw]);
+    items.forEach((it, i) => {
+      const txt = isObj(it) ? has(it, "text") ? it.text : "" : it, x = depth * ind;
+      rows.push([x, markerFn(depth, i), ctx.text(txt, w - x - mw), mw]);
       if (isObj(it) && it.children && depth < 2) rows = rows.concat(listRows(ctx, it.children, w, markerFn, isNum2, depth + 1, ind, mw));
     });
     return rows;
@@ -5061,9 +5066,9 @@ var SMgen = (() => {
       y += r[2].h + gap;
     }
     const h = Math.max(0, y - gap);
-    const draw = (pen) => rows.forEach(([x2, mk, it, mw], i2) => {
-      if (mk) pen.text(x2, ys[i2] + ctx.asc(ctx.body), mk, ctx.f_bold, ctx.body, markerColor);
-      it.draw(pen.sub(x2 + mw, ys[i2]));
+    const draw = (pen) => rows.forEach(([x, mk, it, mw], i) => {
+      if (mk) pen.text(x, ys[i] + ctx.asc(ctx.body), mk, ctx.f_bold, ctx.body, markerColor);
+      it.draw(pen.sub(x + mw, ys[i]));
     });
     return new Item(h, draw, w);
   }
@@ -5074,7 +5079,7 @@ var SMgen = (() => {
   }
   function b_numbered(ctx, b, w) {
     const fmt = NUMFMT[(b.style || {}).kind || "decimal"], start = has(b, "start") ? b.start : 1;
-    return rowsItem(ctx, listRows(ctx, b.items, w, (d, i2) => d === 0 ? fmt(start + i2) : "–", true), w, ctx.sp(ctx.th.list_gap * (b.dense ? 0.5 : 1)));
+    return rowsItem(ctx, listRows(ctx, b.items, w, (d, i) => d === 0 ? fmt(start + i) : "–", true), w, ctx.sp(ctx.th.list_gap * (b.dense ? 0.5 : 1)));
   }
   function b_outline(ctx, b, w) {
     const g = ["▸", "–", "·"];
@@ -5104,22 +5109,22 @@ var SMgen = (() => {
     if ((b.orient || "v") === "h") {
       const cw = (w - ctx.sp(0.6) * (n - 1)) / n, cells = [];
       items.forEach((it) => {
-        const [t, x2] = parts(it);
-        cells.push(vstack([t ? ctx.text(t, cw, { bold: true }) : null, x2 ? ctx.text(x2, cw, { size: -0.5 }) : null], ctx.sp(0.2)));
+        const [t, x] = parts(it);
+        cells.push(vstack([t ? ctx.text(t, cw, { bold: true }) : null, x ? ctx.text(x, cw, { size: -0.5 }) : null], ctx.sp(0.2)));
       });
       const hh = maxOf(cells.map((c) => c.h)) + r * 2 + ctx.sp(0.5);
-      const draw2 = (pen) => cells.forEach((c, i2) => {
-        const x0 = i2 * (cw + ctx.sp(0.6));
+      const draw2 = (pen) => cells.forEach((c, i) => {
+        const x0 = i * (cw + ctx.sp(0.6));
         pen.ellipse(x0 + r, r, r, r, { fill: "accent" });
-        pen.text(x0 + r, r + ctx.body * 0.33, String(i2 + 1), ctx.f_bold, ctx.body * 0.9, "paper", "c");
-        if ((has(b, "arrows") ? b.arrows : true) && i2 < n - 1) pen.arrow(x0 + 2 * r + 2, r, x0 + cw + ctx.sp(0.6) - 1, r, "muted", 0.7, 3);
+        pen.text(x0 + r, r + ctx.body * 0.33, String(i + 1), ctx.f_bold, ctx.body * 0.9, "paper", "c");
+        if ((has(b, "arrows") ? b.arrows : true) && i < n - 1) pen.arrow(x0 + 2 * r + 2, r, x0 + cw + ctx.sp(0.6) - 1, r, "muted", 0.7, 3);
         c.draw(pen.sub(x0, 2 * r + ctx.sp(0.5)));
       });
       return new Item(hh, draw2, w);
     }
     const rows = items.map((it) => {
-      const [t, x2] = parts(it);
-      return vstack([t ? ctx.text(t, w - 2 * r - ctx.sp(0.6), { bold: true }) : null, x2 ? ctx.text(x2, w - 2 * r - ctx.sp(0.6)) : null], ctx.sp(0.1));
+      const [t, x] = parts(it);
+      return vstack([t ? ctx.text(t, w - 2 * r - ctx.sp(0.6), { bold: true }) : null, x ? ctx.text(x, w - 2 * r - ctx.sp(0.6)) : null], ctx.sp(0.1));
     });
     const gap = ctx.sp(0.6), ys = [];
     let y = 0;
@@ -5127,11 +5132,11 @@ var SMgen = (() => {
       ys.push(y);
       y += Math.max(rr.h, 2 * r) + gap;
     }
-    const draw = (pen) => rows.forEach((rr, i2) => {
-      const yy = ys[i2];
+    const draw = (pen) => rows.forEach((rr, i) => {
+      const yy = ys[i];
       pen.ellipse(r, yy + r, r, r, { fill: "accent" });
-      pen.text(r, yy + r + ctx.body * 0.33, String(i2 + 1), ctx.f_bold, ctx.body * 0.9, "paper", "c");
-      if ((has(b, "arrows") ? b.arrows : true) && i2 < rows.length - 1) pen.line(r, yy + 2 * r, r, ys[i2 + 1], "accent.mid", 1);
+      pen.text(r, yy + r + ctx.body * 0.33, String(i + 1), ctx.f_bold, ctx.body * 0.9, "paper", "c");
+      if ((has(b, "arrows") ? b.arrows : true) && i < rows.length - 1) pen.line(r, yy + 2 * r, r, ys[i + 1], "accent.mid", 1);
       rr.draw(pen.sub(2 * r + ctx.sp(0.6), yy));
     });
     return new Item(Math.max(0, y - gap), draw, w);
@@ -5157,9 +5162,9 @@ var SMgen = (() => {
   }
   function b_kv(ctx, b, w) {
     const cols = b.cols || 1, items = b.items, rows = [];
-    for (let i2 = 0; i2 < items.length; i2 += cols) {
+    for (let i = 0; i < items.length; i += cols) {
       const r = [];
-      for (const it of items.slice(i2, i2 + cols)) r.push('<font color="' + ctx.th.hex("muted") + '"><b>' + ctx.m(it.k) + "</b></font>", ctx.m(it.v));
+      for (const it of items.slice(i, i + cols)) r.push('<font color="' + ctx.th.hex("muted") + '"><b>' + ctx.m(it.k) + "</b></font>", ctx.m(it.v));
       rows.push(r);
     }
     return table(ctx, w, rows, { header: false, zebra: true });
@@ -5186,8 +5191,8 @@ var SMgen = (() => {
   }
   function b_flashcards(ctx, b, w) {
     const cards = b.cards, reveal = b.reveal || (ctx.show_answers ? "both" : "front"), cols = b.cols || Math.max(1, Math.min(4, Math.trunc(w / (32 * MM)))), gap = ctx.sp(0.5), cw = (w - gap * (cols - 1)) / cols, its = [];
-    cards.forEach((c, i2) => {
-      const lab = ctx.label(b.id, i2, "F" + (i2 + 1));
+    cards.forEach((c, i) => {
+      const lab = ctx.label(b.id, i, "F" + (i + 1));
       const inner = (iw) => {
         const parts = [ctx.text('<font color="' + ctx.th.hex("muted") + '">' + lab + "</font>  " + ctx.m(c.front), iw, { bold: true, raw: true })];
         if (c.hint) parts.push(ctx.text(c.hint, iw, { size: -1, italic: true, color: "muted" }));
@@ -5197,8 +5202,8 @@ var SMgen = (() => {
       its.push(boxed(ctx, cw, inner, { dash: reveal === "split" ? [2, 2] : null }));
     });
     const rows = [];
-    for (let i2 = 0; i2 < its.length; i2 += cols) rows.push(its.slice(i2, i2 + cols));
-    const rh = rows.map((r) => maxOf(r.map((x2) => x2.h))), h = sum(rh) + gap * (rows.length - 1);
+    for (let i = 0; i < its.length; i += cols) rows.push(its.slice(i, i + cols));
+    const rh = rows.map((r) => maxOf(r.map((x) => x.h))), h = sum(rh) + gap * (rows.length - 1);
     const draw = (pen) => {
       let y = 0;
       rows.forEach((r, ri) => {
@@ -5211,8 +5216,8 @@ var SMgen = (() => {
   var indent = (it, dx) => new Item(it.h, (pen) => it.draw(pen.sub(dx, 0)), it.w);
   function b_qa(ctx, b, w) {
     const parts = [];
-    b.items.forEach((it, i2) => {
-      const lab = ctx.label(b.id, i2, "Q" + (i2 + 1));
+    b.items.forEach((it, i) => {
+      const lab = ctx.label(b.id, i, "Q" + (i + 1));
       let mk = ctx.key_link(lab) + "  " + ctx.m(it.q);
       if (it.marks) mk += ' <font color="' + ctx.th.hex("muted") + '">[' + it.marks + "]</font>";
       const seg = [ctx.text(mk, w, { raw: true })];
@@ -5247,8 +5252,8 @@ var SMgen = (() => {
   var marksTag = (ctx, m) => ' <font color="' + ctx.th.hex("muted") + '">[' + m + "]</font>";
   function b_practice(ctx, b, w) {
     const parts = [];
-    b.problems.forEach((pr, i2) => {
-      const lab = ctx.label(b.id, i2, "P" + (i2 + 1)), mk = ctx.key_link(lab) + "  " + ctx.m(pr.stem) + (pr.marks ? marksTag(ctx, pr.marks) : "");
+    b.problems.forEach((pr, i) => {
+      const lab = ctx.label(b.id, i, "P" + (i + 1)), mk = ctx.key_link(lab) + "  " + ctx.m(pr.stem) + (pr.marks ? marksTag(ctx, pr.marks) : "");
       const seg = [ctx.text(mk, w, { raw: true })];
       (pr.parts || []).forEach((pt, j) => {
         const l2 = pt.label || String.fromCharCode(97 + j), m2 = "(" + l2 + ") " + ctx.m(pt.text) + (pt.marks ? marksTag(ctx, pt.marks) : "");
@@ -5272,7 +5277,7 @@ var SMgen = (() => {
       if (b.given) parts.push(ctx.text("<b>Given:</b> " + ctx.m(b.given), iw, { raw: true }));
       if (b.find) parts.push(ctx.text("<b>Find:</b> " + ctx.m(b.find), iw, { raw: true }));
       const rows = [["#", "Do", "Why"]];
-      b.steps.forEach((s, i2) => rows.push([String(i2 + 1), ctx.m(s.do) + (s.math ? "<br/>" + texToMarkup(s.math, null, ctx) : ""), "<i>" + ctx.m(s.why || "") + "</i>"]));
+      b.steps.forEach((s, i) => rows.push([String(i + 1), ctx.m(s.do) + (s.math ? "<br/>" + texToMarkup(s.math, null, ctx) : ""), "<i>" + ctx.m(s.why || "") + "</i>"]));
       parts.push(table(ctx, iw, rows, { colspec: ["7mm", "50%", "auto"], size: -0.5, header_fill: "paper" }));
       if (b.check) parts.push(ctx.text("<b>Check:</b> " + ctx.m(b.check), iw, { raw: true, color: "ok" }));
       return vstack(parts, ctx.sp(0.35));
@@ -5307,11 +5312,11 @@ var SMgen = (() => {
     const cols = b.columns, rows = [cols.map((c) => ctx.m(has(c, "label") ? c.label : c.key))];
     if (b.units) {
       const u = b.units;
-      rows.push(cols.map((c, i2) => '<font color="' + ctx.th.hex("muted") + '"><i>' + esc(pyStr(isObj(u) ? has(u, c.key) ? u[c.key] : "" : i2 < u.length ? u[i2] : "")) + "</i></font>"));
+      rows.push(cols.map((c, i) => '<font color="' + ctx.th.hex("muted") + '"><i>' + esc(pyStr(isObj(u) ? has(u, c.key) ? u[c.key] : "" : i < u.length ? u[i] : "")) + "</i></font>"));
     }
     for (const r of b.rows) {
       const vals = isObj(r) ? cols.map((c) => has(r, c.key) ? r[c.key] : "") : r.concat(new Array(Math.max(0, cols.length - r.length)).fill(""));
-      rows.push(vals.slice(0, cols.length).map((v, i2) => cols[i2].role === "key" ? "<b>" + ctx.m(pyStr(v)) + "</b>" : ctx.m(pyStr(v))));
+      rows.push(vals.slice(0, cols.length).map((v, i) => cols[i].role === "key" ? "<b>" + ctx.m(pyStr(v)) + "</b>" : ctx.m(pyStr(v))));
     }
     return table(ctx, w, rows, { colspec: cols.map((c) => has(c, "width") ? c.width : null), aligns: cols.map((c) => c.align || "left"), zebra: has(b, "zebra") ? b.zebra : true, size: -0.5 });
   }
@@ -5389,21 +5394,21 @@ var SMgen = (() => {
     const Lc = col(b.prosLabel || "Pros", b.pros || [], "ok", "✓"), Rc = col(b.consLabel || "Cons", b.cons || [], "danger", "✗"), h = Math.max(Lc.h, Rc.h) + 2 * pad;
     const ver = b.verdict ? ctx.text("<b>Verdict:</b> " + ctx.m(b.verdict), w, { raw: true }) : null, title = b.title ? ctx.text(b.title, w, { bold: true, color: "accent" }) : null;
     const draw = (pen) => [[Lc, "ok"], [Rc, "danger"]].forEach(([it, tone], k) => {
-      const x2 = k * (cw + gap);
-      pen.rect(x2, 0, cw, h, { fill: tone + ".soft", stroke: tone + ".mid", sw: ctx.th.box * 0.7, r: ctx.th.radius });
-      if (ctx.th.patterns) pen.hatch(x2, 0, bw, h, 1 + k * 2, tone);
-      else pen.rect(x2, 0, bw, h, { fill: tone });
-      it.draw(pen.sub(x2 + pad + bw, pad));
+      const x = k * (cw + gap);
+      pen.rect(x, 0, cw, h, { fill: tone + ".soft", stroke: tone + ".mid", sw: ctx.th.box * 0.7, r: ctx.th.radius });
+      if (ctx.th.patterns) pen.hatch(x, 0, bw, h, 1 + k * 2, tone);
+      else pen.rect(x, 0, bw, h, { fill: tone });
+      it.draw(pen.sub(x + pad + bw, pad));
     });
     return vstack([title, new Item(h, draw, w), ver], ctx.sp(0.5));
   }
   function b_matching(ctx, b, w) {
     const pairs = b.pairs, n = pairs.length, order = matchingOrder(b, ctx.prep.seed), lab = ctx.label(b.id, "matching", "M");
     const lw = w * 0.42, rw = w * 0.42, mw = w - lw - rw, pad = ctx.sp(0.5), rows = [];
-    for (let i2 = 0; i2 < n; i2++) {
-      const j = order[i2];
-      const lt = ctx.text("<b>" + (i2 + 1) + ".</b>  " + ctx.m(pairs[i2].left), lw - 2 * pad, { raw: true }), rt = ctx.text("<b>" + String.fromCharCode(97 + i2) + ")</b>  " + ctx.m(pairs[j].right), rw - 2 * pad, { raw: true });
-      rows.push([lt, rt, String.fromCharCode(97 + order.indexOf(i2)), Math.max(lt.h, rt.h) + 2 * pad]);
+    for (let i = 0; i < n; i++) {
+      const j = order[i];
+      const lt = ctx.text("<b>" + (i + 1) + ".</b>  " + ctx.m(pairs[i].left), lw - 2 * pad, { raw: true }), rt = ctx.text("<b>" + String.fromCharCode(97 + i) + ")</b>  " + ctx.m(pairs[j].right), rw - 2 * pad, { raw: true });
+      rows.push([lt, rt, String.fromCharCode(97 + order.indexOf(i)), Math.max(lt.h, rt.h) + 2 * pad]);
     }
     const title = ctx.text(esc(lab) + "  " + esc(b.title || "Match each item on the left with its partner"), w, { bold: true, color: "accent", size: -0.5, raw: true });
     const gap = ctx.sp(ctx.th.list_gap * 0.8), show = ctx.show_answers, H = sum(rows.map((r) => r[3])) + gap * (n - 1);
@@ -5464,7 +5469,7 @@ var SMgen = (() => {
     return new Item(h, draw, w);
   }
   function partition(hs, k) {
-    if (k <= 1 || hs.length <= 1) return [hs.map((_, i2) => i2)];
+    if (k <= 1 || hs.length <= 1) return [hs.map((_, i) => i)];
     let lo = Math.max(...hs), hi = sum(hs);
     for (let it = 0; it < 40; it++) {
       const mid = (lo + hi) / 2;
@@ -5480,12 +5485,12 @@ var SMgen = (() => {
     }
     const out = [[]];
     let cur = 0;
-    hs.forEach((h, i2) => {
+    hs.forEach((h, i) => {
       if (cur + h > hi + 1e-6 && out[out.length - 1].length) {
         out.push([]);
         cur = 0;
       }
-      out[out.length - 1].push(i2);
+      out[out.length - 1].push(i);
       cur += h;
     });
     return out;
@@ -5494,8 +5499,8 @@ var SMgen = (() => {
     const gap = ctx.sp(1);
     cols = Math.max(1, Math.min(cols, fns.length, Math.trunc(w / (44 * MM)) || 1));
     const cw = (w - gap * (cols - 1)) / cols, its = fns.map((fn) => fn(cw)), eg = ctx.sp(ctx.th.list_gap * 0.8);
-    const groups = partition(its.map((i2) => i2.h + eg), cols), cis = groups.map((g) => vstack(g.map((i2) => its[i2]), eg)), h = maxOf(cis.map((c) => c.h));
-    return new Item(h, (pen) => cis.forEach((c, i2) => c.draw(pen.sub(i2 * (cw + gap), 0))), w);
+    const groups = partition(its.map((i) => i.h + eg), cols), cis = groups.map((g) => vstack(g.map((i) => its[i]), eg)), h = maxOf(cis.map((c) => c.h));
+    return new Item(h, (pen) => cis.forEach((c, i) => c.draw(pen.sub(i * (cw + gap), 0))), w);
   }
   function b_glossary(ctx, b, w) {
     const gl = ctx.prep.glossary_entries(!!b.includeUnused, b.sortBy || "alpha");
@@ -5540,13 +5545,13 @@ var SMgen = (() => {
         pen.link(dest(bid), 0, 0, cw, h, dead);
       }, cw);
     };
-    const cols = b.cols || (hs.length > 16 && w > 120 * MM ? 2 : 1), fns = hs.map(([l, t, i2]) => (cw) => entry(cw, l, t, i2));
+    const cols = b.cols || (hs.length > 16 && w > 120 * MM ? 2 : 1), fns = hs.map(([l, t, i]) => (cw) => entry(cw, l, t, i));
     const head = ctx.text(title, w, { size: parseFloat(ctx.size(2)), bold: true, color: "accent" });
     return vstack([head, new Item(ctx.sp(0.4), (pen) => pen.line(0, 1, w, 1, "accent", ctx.th.hair * 3), w), new Item(ctx.sp(0.4)), entriesColumns(ctx, w, fns, cols)], ctx.sp(0.3));
   }
   function b_miniToc(ctx, b, w) {
     const hs = ctx.prep.headings.filter((h) => h[0] <= (b.depth || 1));
-    return ctx.text(hs.map(([, t, i2]) => ctx.link(dest(i2), "<b>" + ctx.m(t) + "</b> p." + (ctx.prep.page_of.has(i2) ? ctx.prep.page_of.get(i2) : "?"))).join("  ·  "), w, { size: -0.5, raw: true, color: "muted" });
+    return ctx.text(hs.map(([, t, i]) => ctx.link(dest(i), "<b>" + ctx.m(t) + "</b> p." + (ctx.prep.page_of.has(i) ? ctx.prep.page_of.get(i) : "?"))).join("  ·  "), w, { size: -0.5, raw: true, color: "muted" });
   }
   function b_qr(ctx, b, w) {
     const size = parseLen(b.size || "18mm", { em: ctx.body, dflt: 18 * MM }), lab = ctx.text(b.label || b.url, w - size - ctx.sp(0.8), { size: -0.5, color: "muted" }), h = Math.max(size, lab.h);
@@ -5556,7 +5561,7 @@ var SMgen = (() => {
       c.saveState();
       c.setFillColor([0, 0, 0]);
       const p = c.beginPath();
-      for (let y = 0; y < q.size; y++) for (let x2 = 0; x2 < q.size; x2++) if (q.get(x2, y)) p.rect(pen.x + (4 + x2) * mod, pen.y - (4 + y + 1) * mod, mod, mod);
+      for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.get(x, y)) p.rect(pen.x + (4 + x) * mod, pen.y - (4 + y + 1) * mod, mod, mod);
       c.drawPath(p, 0, 1);
       c.restoreState();
       lab.draw(pen.sub(size + ctx.sp(0.8), 0));
@@ -5600,11 +5605,11 @@ var SMgen = (() => {
   function b_row(ctx, b, w) {
     const kids = b.children || [], n = kids.length, gap = parseLen(b.gap, { em: ctx.body, dflt: ctx.sp(0.8) });
     const tracks = b.tracks || new Array(b.type === "row" ? n : Math.min(n, 2)).fill("1fr"), cw = resolveCols(tracks, w, null, gap, ctx.body);
-    return grid(kids.map((c, i2) => ctx.build(ctx, c, cw[i2 % cw.length])), cw, gap, gap);
+    return grid(kids.map((c, i) => ctx.build(ctx, c, cw[i % cw.length])), cw, gap, gap);
   }
   function b_columns(ctx, b, w) {
     const n = b.n || 2, gap = parseLen(b.gap, { em: ctx.body, dflt: ctx.sp(0.8) }), cw = (w - gap * (n - 1)) / n, its = children(ctx, b, cw);
-    const total = sum(its.map((i2) => i2.h)) + ctx.sp(0.5) * its.length, groups = [[]];
+    const total = sum(its.map((i) => i.h)) + ctx.sp(0.5) * its.length, groups = [[]];
     let cur = 0;
     for (const it of its) {
       if (cur + it.h / 2 > total / n && groups.length < n && groups[groups.length - 1].length) {
@@ -5615,7 +5620,7 @@ var SMgen = (() => {
       cur += it.h + ctx.sp(0.5);
     }
     const cis = groups.map((g) => vstack(g, ctx.sp(0.5)));
-    return new Item(maxOf(cis.map((c) => c.h), 0), (pen) => cis.forEach((c, i2) => c.draw(pen.sub(i2 * (cw + gap), 0))), w);
+    return new Item(maxOf(cis.map((c) => c.h), 0), (pen) => cis.forEach((c, i) => c.draw(pen.sub(i * (cw + gap), 0))), w);
   }
   function b_frame(ctx, b, w) {
     const h = w / (b.aspect || 1.5), inner = vstack(children(ctx, b, w - 2 * ctx.sp(0.6)), ctx.sp(0.4));
@@ -5749,8 +5754,8 @@ var SMgen = (() => {
       const draw2 = (pen) => {
         const xl = dw + ctx.sp(0.5);
         pen.line(xl, 0, xl, y - gap, "accent", 1.2);
-        rows.forEach(([e, bd], i2) => {
-          const yy = ys[i2];
+        rows.forEach(([e, bd], i) => {
+          const yy = ys[i];
           pen.text(dw, yy + ctx.asc(ctx.body), fallback(pyStr(e.at)), ctx.f_bold, ctx.body, "muted", "r");
           pen.ellipse(xl, yy + ctx.body * 0.6, 2.6, 2.6, { fill: toneC2(ctx, e.tone || "accent"), stroke: "paper", sw: 1 });
           bd.draw(pen.sub(xl + ctx.sp(0.7), yy));
@@ -5770,7 +5775,7 @@ var SMgen = (() => {
       bw = Math.min(w / n * 1.9, 38 * MM);
     } else {
       const slot = w / n;
-      xs = ev.map((_, i2) => slot * (i2 + 0.5));
+      xs = ev.map((_, i) => slot * (i + 0.5));
       bw = slot - ctx.sp(0.3);
     }
     const cells = ev.map((e) => [ctx.text(e.label, bw, { bold: true, align: "center", size: bw < 22 * MM ? -0.5 : null }), e.text ? ctx.text(e.text, bw, { size: -1, align: "center" }) : null]);
@@ -5789,15 +5794,15 @@ var SMgen = (() => {
         }
       }
       pen.line(0, axisY, w, axisY, "accent", 1.4);
-      ev.forEach((e, i2) => {
-        const [lab, tx] = cells[i2], x2 = xs[i2], above = !lin || i2 % 2 === 0;
-        pen.ellipse(x2, axisY, 3, 3, { fill: toneC2(ctx, e.tone || "accent"), stroke: "paper", sw: 1 });
+      ev.forEach((e, i) => {
+        const [lab, tx] = cells[i], x = xs[i], above = !lin || i % 2 === 0;
+        pen.ellipse(x, axisY, 3, 3, { fill: toneC2(ctx, e.tone || "accent"), stroke: "paper", sw: 1 });
         if (above) {
-          lab.draw(pen.sub(x2 - bw / 2, axisY - 4 - lab.h));
-          if (tx) tx.draw(pen.sub(x2 - bw / 2, axisY + 5));
+          lab.draw(pen.sub(x - bw / 2, axisY - 4 - lab.h));
+          if (tx) tx.draw(pen.sub(x - bw / 2, axisY + 5));
         } else {
-          lab.draw(pen.sub(x2 - bw / 2, axisY + 5));
-          if (tx) tx.draw(pen.sub(x2 - bw / 2, axisY + 5 + lab.h));
+          lab.draw(pen.sub(x - bw / 2, axisY + 5));
+          if (tx) tx.draw(pen.sub(x - bw / 2, axisY + 5 + lab.h));
         }
       });
     };
@@ -5816,18 +5821,18 @@ var SMgen = (() => {
       if (nd.text) its.push(ctx.text(nd.text, bw - 6, { size: -1.5, align: "center" }));
       items.push(vstack(its, 1));
     }
-    const bh = maxOf(items.map((i2) => i2.h)) + 8, H = Math.max(w * 0.75, bh * 2.4 + 20 * MM), cx = w / 2, cy = H / 2, rx = (w - bw) / 2, ry = (H - bh) / 2;
+    const bh = maxOf(items.map((i) => i.h)) + 8, H = Math.max(w * 0.75, bh * 2.4 + 20 * MM), cx = w / 2, cy = H / 2, rx = (w - bw) / 2, ry = (H - bh) / 2;
     const a0 = (has(b, "startAngle") ? b.startAngle : -90) * Math.PI / 180;
-    const pos = nodes.map((_, i2) => [cx + rx * Math.cos(a0 + 2 * Math.PI * i2 / n), cy + ry * Math.sin(a0 + 2 * Math.PI * i2 / n)]), loop = (b.arrows || "loop") === "loop";
+    const pos = nodes.map((_, i) => [cx + rx * Math.cos(a0 + 2 * Math.PI * i / n), cy + ry * Math.sin(a0 + 2 * Math.PI * i / n)]), loop = (b.arrows || "loop") === "loop";
     const draw = (pen) => {
-      for (let i2 = 0; i2 < (loop ? n : n - 1); i2++) {
-        const j = (i2 + 1) % n, [x1, y1] = clip(pos[i2][0], pos[i2][1], bw / 2 + 2, bh / 2 + 2, pos[j][0], pos[j][1]), [x2, y2] = clip(pos[j][0], pos[j][1], bw / 2 + 3, bh / 2 + 3, pos[i2][0], pos[i2][1]);
+      for (let i = 0; i < (loop ? n : n - 1); i++) {
+        const j = (i + 1) % n, [x1, y1] = clip(pos[i][0], pos[i][1], bw / 2 + 2, bh / 2 + 2, pos[j][0], pos[j][1]), [x2, y2] = clip(pos[j][0], pos[j][1], bw / 2 + 3, bh / 2 + 3, pos[i][0], pos[i][1]);
         pen.arrow(x1, y1, x2, y2, "muted", 1, 5);
       }
-      pos.forEach(([x2, y], i2) => {
-        pen.rect(x2 - bw / 2, y - bh / 2, bw, bh, { fill: "accent.soft", stroke: "accent", sw: ctx.th.hair * 2, r: ctx.th.radius });
-        const it = items[i2];
-        it.draw(pen.sub(x2 - bw / 2 + 3, y - it.h / 2));
+      pos.forEach(([x, y], i) => {
+        pen.rect(x - bw / 2, y - bh / 2, bw, bh, { fill: "accent.soft", stroke: "accent", sw: ctx.th.hair * 2, r: ctx.th.radius });
+        const it = items[i];
+        it.draw(pen.sub(x - bw / 2 + 3, y - it.h / 2));
       });
       if (b.title) pen.text(cx, cy + ctx.body * 0.3, fallback(b.title), ctx.f_bold, ctx.size(0.5), "muted", "c");
     };
@@ -5846,33 +5851,33 @@ var SMgen = (() => {
     }
     const cols = ["accent", "warn", "ok"];
     const region = (idx) => {
-      const pts = cs.filter((c, i2) => idx.includes(i2));
+      const pts = cs.filter((c, i) => idx.includes(i));
       return [sum(pts.map((p) => p[0])) / pts.length, sum(pts.map((p) => p[1])) / pts.length];
     };
-    const lines = (items) => items.map((x2) => fallback(plain(x2)));
+    const lines = (items) => items.map((x) => fallback(plain(x)));
     const draw = (pen) => {
-      cs.forEach(([x2, y], i2) => {
+      cs.forEach(([x, y], i) => {
         if (ctx.th.patterns) {
           pen.c.saveState();
           const p = pen.c.beginPath();
-          p.circle(pen.x + x2, pen.y - y, r);
+          p.circle(pen.x + x, pen.y - y, r);
           pen.c.clipPath(p, 0, 0);
-          pen.hatch(x2 - r, y - r, 2 * r, 2 * r, i2, "muted");
+          pen.hatch(x - r, y - r, 2 * r, 2 * r, i, "muted");
           pen.c.restoreState();
-        } else pen.ellipse(x2, y, r, r, { fill: toneC2(ctx, cols[i2]), alpha: 0.28 });
-        pen.ellipse(x2, y, r, r, { stroke: toneC2(ctx, cols[i2]), sw: 1.2 });
+        } else pen.ellipse(x, y, r, r, { fill: toneC2(ctx, cols[i]), alpha: 0.28 });
+        pen.ellipse(x, y, r, r, { stroke: toneC2(ctx, cols[i]), sw: 1.2 });
       });
-      sets.forEach((s, i2) => {
-        let ly = k === 2 || i2 < 2 ? cs[i2][1] - r - 3 : cs[i2][1] + r + ctx.body * 0.9;
-        if (k === 3 && i2 === 2) ly = cs[i2][1] + r + ctx.body;
-        pen.text(cs[i2][0], ly, fallback(s.label), ctx.f_bold, ctx.body, "ink", "c");
+      sets.forEach((s, i) => {
+        let ly = k === 2 || i < 2 ? cs[i][1] - r - 3 : cs[i][1] + r + ctx.body * 0.9;
+        if (k === 3 && i === 2) ly = cs[i][1] + r + ctx.body;
+        pen.text(cs[i][0], ly, fallback(s.label), ctx.f_bold, ctx.body, "ink", "c");
       });
-      sets.forEach((s, i2) => {
-        const ox = k === 2 ? i2 === 0 ? -r * 0.45 : r * 0.45 : i2 === 0 ? -r * 0.55 : i2 === 1 ? r * 0.55 : 0, oy = k === 2 ? 0 : i2 < 2 ? -r * 0.2 : r * 0.35, it = (s.items || []).slice(0, 7);
-        lines(s.items || []).slice(0, 7).forEach((ln2, n) => pen.text(cs[i2][0] + ox, cs[i2][1] + oy - 0.5 * fs * it.length + n * fs * 1.2 + fs * 0.8, ln2, ctx.f_body, fs, "ink", "c"));
+      sets.forEach((s, i) => {
+        const ox = k === 2 ? i === 0 ? -r * 0.45 : r * 0.45 : i === 0 ? -r * 0.55 : i === 1 ? r * 0.55 : 0, oy = k === 2 ? 0 : i < 2 ? -r * 0.2 : r * 0.35, it = (s.items || []).slice(0, 7);
+        lines(s.items || []).slice(0, 7).forEach((ln2, n) => pen.text(cs[i][0] + ox, cs[i][1] + oy - 0.5 * fs * it.length + n * fs * 1.2 + fs * 0.8, ln2, ctx.f_body, fs, "ink", "c"));
       });
       for (const itx of inter) {
-        const idx = itx.of.map((x2) => typeof x2 === "number" ? x2 : Math.max(0, sets.findIndex((s) => s.label === x2))), [mx, my] = region(idx), its = (itx.items || []).slice(0, 7);
+        const idx = itx.of.map((x) => typeof x === "number" ? x : Math.max(0, sets.findIndex((s) => s.label === x))), [mx, my] = region(idx), its = (itx.items || []).slice(0, 7);
         lines(itx.items || []).slice(0, 7).forEach((ln2, n) => pen.text(mx, my - 0.5 * fs * its.length + n * fs * 1.2 + fs * 0.8, ln2, ctx.f_bold, fs, "ink", "c"));
       }
     };
@@ -5891,9 +5896,9 @@ var SMgen = (() => {
         byq[q].forEach((it, n) => pen.text(X0 + qx * PW / 2 + PW / 4, Y0 + qy * PH / 2 + fs * 1.5 + n * fs * 1.4, fallback(it.label), ctx.f_body, fs, "ink", "c"));
       }
       for (const it of pts) {
-        const x2 = X0 + it.xy[0] * PW, y = Y0 + (1 - it.xy[1]) * PH;
-        pen.ellipse(x2, y, 2.2, 2.2, { fill: "accent" });
-        pen.text(x2 + 4, y + fs * 0.35, fallback(it.label), ctx.f_body, fs, "ink");
+        const x = X0 + it.xy[0] * PW, y = Y0 + (1 - it.xy[1]) * PH;
+        pen.ellipse(x, y, 2.2, 2.2, { fill: "accent" });
+        pen.text(x + 4, y + fs * 0.35, fallback(it.label), ctx.f_body, fs, "ink");
       }
       pen.arrow(X0 - 3, Y0 + PH + 3, X0 + PW, Y0 + PH + 3, "muted", 0.8, 4);
       pen.arrow(X0 - 3, Y0 + PH + 3, X0 - 3, Y0, "muted", 0.8, 4);
@@ -5918,9 +5923,9 @@ var SMgen = (() => {
       d = { labels: rows.map((r) => r[keys[0]]), series: keys.slice(1).map((k) => ({ name: k, values: rows.map((r) => num2(r[k])) })) };
     }
     if (Array.isArray(d)) {
-      if (d.length && isObj(d[0])) d = { labels: d.map((x2) => String(has(x2, "label") ? x2.label : has(x2, "x") ? x2.x : "")), series: [{ name: "", values: d.map((x2) => has(x2, "value") ? x2.value : x2.y) }] };
-      else if (d.length && Array.isArray(d[0])) d = { labels: d.map((x2) => String(x2[0])), series: [{ name: "", values: d.map((x2) => x2[1]) }] };
-      else d = { labels: d.map((_, i2) => String(i2 + 1)), series: [{ name: "", values: d }] };
+      if (d.length && isObj(d[0])) d = { labels: d.map((x) => String(has(x, "label") ? x.label : has(x, "x") ? x.x : "")), series: [{ name: "", values: d.map((x) => has(x, "value") ? x.value : x.y) }] };
+      else if (d.length && Array.isArray(d[0])) d = { labels: d.map((x) => String(x[0])), series: [{ name: "", values: d.map((x) => x[1]) }] };
+      else d = { labels: d.map((_, i) => String(i + 1)), series: [{ name: "", values: d }] };
     }
     d = d || {};
     const labels = d.labels || [];
@@ -5951,42 +5956,42 @@ var SMgen = (() => {
     const H = b.height ? parseLen(b.height, { em: ctx.body }) : kind === "sparkline" ? 12 * MM * Math.max(1, ctx.scale) : Math.min(w * 0.6 * Math.max(1, ctx.scale), 62 * MM * Math.max(1, ctx.scale), w * 0.8);
     const patterns = ctx.th.patterns || b.printSafe;
     const title = b.title ? ctx.text(b.title, w, { bold: true, size: -0.5 }) : null;
-    const legend = ser.length > 1 && kind !== "sparkline" ? ctx.text(ser.map((s, i2) => '<font color="' + ctx.th.hex(ctx.th.patterns || b.printSafe ? "ink" : SERIES[i2 % 5]) + '">■</font> ' + esc(s.name || "")).join("  "), w, { size: -1.5, color: "muted", raw: true }) : null;
+    const legend = ser.length > 1 && kind !== "sparkline" ? ctx.text(ser.map((s, i) => '<font color="' + ctx.th.hex(ctx.th.patterns || b.printSafe ? "ink" : SERIES[i % 5]) + '">■</font> ' + esc(s.name || "")).join("  "), w, { size: -1.5, color: "muted", raw: true }) : null;
     const fs = ctx.size(-1.5), [ml, mb, mt] = kind !== "sparkline" && kind !== "pie" ? [ctx.body * 2.6, fs * 2.2, 4] : [2, 2, 2];
     const valsAll = ser.flatMap((s) => (s.values || []).filter((v) => v !== null && v !== void 0)), ay = (b.axes || {}).y || {};
     let mx;
-    if (kind === "stacked") mx = maxOf(labels.map((_, i2) => sum(ser.filter((s) => i2 < s.values.length).map((s) => s.values[i2] || 0))), 1);
+    if (kind === "stacked") mx = maxOf(labels.map((_, i) => sum(ser.filter((s) => i < s.values.length).map((s) => s.values[i] || 0))), 1);
     else if (kind === "box") mx = maxOf(ser.map((s) => Math.max(...s.values)), 1);
     else mx = maxOf(valsAll, 1);
     let mn = has(ay, "min") ? ay.min : Math.min(0, kind === "line" || kind === "sparkline" ? minOf(valsAll, 0) : 0);
     mx = has(ay, "max") ? ay.max : (kind !== "sparkline" && kind !== "pie" ? niceMax(mn, mx) : mx * 1.08) || 1;
     if (kind === "box") mn = has(ay, "min") ? ay.min : minOf(ser.map((s) => Math.min(...s.values)), 0) * 0.95;
-    const fill = (pen, x2, y, ww, hh, i2) => {
-      if (patterns) pen.hatch(x2, y, ww, hh, i2, "ink");
-      else pen.rect(x2, y, ww, hh, { fill: SERIES[i2 % 5] });
-      pen.rect(x2, y, ww, hh, { stroke: patterns ? "ink" : SERIES[i2 % 5], sw: 0.5 });
+    const fill = (pen, x, y, ww, hh, i) => {
+      if (patterns) pen.hatch(x, y, ww, hh, i, "ink");
+      else pen.rect(x, y, ww, hh, { fill: SERIES[i % 5] });
+      pen.rect(x, y, ww, hh, { stroke: patterns ? "ink" : SERIES[i % 5], sw: 0.5 });
     };
     const draw = (pen) => {
       const PW = w - ml - 2, PH = H - mb - mt, Y = (v) => mt + PH - (v - mn) / (mx - mn || 1) * PH;
       if (kind === "pie") {
         const tot = sum(valsAll) || 1, r = Math.min(PW, H) / 2 - 2, cx = r + 2, cy = H / 2, vs = ser.length ? ser[0].values : [];
         let ang = 90;
-        vs.forEach((v, i2) => {
+        vs.forEach((v, i) => {
           const sw_ = 360 * v / tot;
           if (patterns) pen.wedge(cx, cy, r, ang - sw_, ang, { fill: "paper", stroke: "ink", sw: 0.6 });
-          else pen.wedge(cx, cy, r, ang - sw_, ang, { fill: SERIES[i2 % 5], stroke: "paper", sw: 0.8 });
-          pen.text(2 * r + 8, 3 + i2 * fs * 1.5 + fs, fallback(i2 < labels.length ? String(labels[i2]) : "") + "  " + pyRound(100 * v / tot) + "%", ctx.f_body, fs, "ink");
+          else pen.wedge(cx, cy, r, ang - sw_, ang, { fill: SERIES[i % 5], stroke: "paper", sw: 0.8 });
+          pen.text(2 * r + 8, 3 + i * fs * 1.5 + fs, fallback(i < labels.length ? String(labels[i]) : "") + "  " + pyRound(100 * v / tot) + "%", ctx.f_body, fs, "ink");
           if (patterns) {
-            pen.rect(2 * r + 8 - 9, 3 + i2 * fs * 1.5 + fs - fs * 0.8, 7, fs * 0.8, { stroke: "ink", sw: 0.4 });
-            pen.hatch(2 * r + 8 - 9, 3 + i2 * fs * 1.5 + fs - fs * 0.8, 7, fs * 0.8, i2, "ink");
-          } else pen.rect(2 * r + 8 - 9, 3 + i2 * fs * 1.5 + fs - fs * 0.8, 7, fs * 0.8, { fill: SERIES[i2 % 5] });
+            pen.rect(2 * r + 8 - 9, 3 + i * fs * 1.5 + fs - fs * 0.8, 7, fs * 0.8, { stroke: "ink", sw: 0.4 });
+            pen.hatch(2 * r + 8 - 9, 3 + i * fs * 1.5 + fs - fs * 0.8, 7, fs * 0.8, i, "ink");
+          } else pen.rect(2 * r + 8 - 9, 3 + i * fs * 1.5 + fs - fs * 0.8, 7, fs * 0.8, { fill: SERIES[i % 5] });
           ang -= sw_;
         });
         return;
       }
       if (kind === "sparkline") {
         for (const s of ser.slice(0, 1)) {
-          const v = s.values, n2 = v.length, pts = v.map((x2, i2) => [2 + i2 * (w - 4) / Math.max(1, n2 - 1), Y(x2)]);
+          const v = s.values, n2 = v.length, pts = v.map((x, i) => [2 + i * (w - 4) / Math.max(1, n2 - 1), Y(x)]);
           pen.poly(pts, { stroke: "accent", sw: 1.2, close: false });
           pen.ellipse(pts[pts.length - 1][0], pts[pts.length - 1][1], 1.8, 1.8, { fill: "accent" });
         }
@@ -6002,54 +6007,54 @@ var SMgen = (() => {
       const n = kind === "box" ? ser.length : Math.max(labels.length, maxOf(ser.map((s) => (s.values || []).length), 0));
       if (kind === "box") labels = ser.map((s) => s.name || "");
       const slot = PW / Math.max(1, n);
-      for (let i2 = 0; i2 < n; i2++) {
-        const lt = [...fallback(i2 < labels.length ? String(labels[i2]) : String(i2 + 1))].slice(0, 14).join(""), tw = sw2(lt, ctx.f_body, fs), f2 = tw <= slot - 2 ? fs : Math.max(4.5, fs * (slot - 2) / tw);
-        pen.text(ml + slot * (i2 + 0.5), mt + PH + fs * 1.4, lt, ctx.f_body, f2, "ink", "c");
+      for (let i = 0; i < n; i++) {
+        const lt = [...fallback(i < labels.length ? String(labels[i]) : String(i + 1))].slice(0, 14).join(""), tw = sw2(lt, ctx.f_body, fs), f2 = tw <= slot - 2 ? fs : Math.max(4.5, fs * (slot - 2) / tw);
+        pen.text(ml + slot * (i + 0.5), mt + PH + fs * 1.4, lt, ctx.f_body, f2, "ink", "c");
       }
       if (((b.axes || {}).y || {}).label) pen.text(ml + 2, mt + fs, fallback(b.axes.y.label), ctx.f_body, fs, "muted");
       if (kind === "bar") {
         const k = Math.max(1, ser.length), bw = slot * 0.7 / k;
-        ser.forEach((s, si) => s.values.forEach((v, i2) => {
+        ser.forEach((s, si) => s.values.forEach((v, i) => {
           if (v === null || v === void 0) return;
-          const x2 = ml + slot * i2 + slot * 0.15 + si * bw;
-          fill(pen, x2, Y(Math.max(v, mn)), bw, Math.max(0.5, Y(mn) - Y(Math.max(v, mn))), si);
+          const x = ml + slot * i + slot * 0.15 + si * bw;
+          fill(pen, x, Y(Math.max(v, mn)), bw, Math.max(0.5, Y(mn) - Y(Math.max(v, mn))), si);
         }));
       } else if (kind === "stacked") {
         const bw = slot * 0.6;
-        for (let i2 = 0; i2 < n; i2++) {
+        for (let i = 0; i < n; i++) {
           let acc = 0;
           ser.forEach((s, si) => {
-            const v = i2 < s.values.length ? s.values[i2] : 0;
-            fill(pen, ml + slot * i2 + slot * 0.2, Y(acc + v), bw, Math.max(0.5, Y(acc) - Y(acc + v)), si);
+            const v = i < s.values.length ? s.values[i] : 0;
+            fill(pen, ml + slot * i + slot * 0.2, Y(acc + v), bw, Math.max(0.5, Y(acc) - Y(acc + v)), si);
             acc += v;
           });
         }
       } else if (kind === "line") {
         ser.forEach((s, si) => {
           const pts = [];
-          s.values.forEach((v, i2) => {
-            if (v !== null && v !== void 0) pts.push([ml + slot * (i2 + 0.5), Y(v)]);
+          s.values.forEach((v, i) => {
+            if (v !== null && v !== void 0) pts.push([ml + slot * (i + 0.5), Y(v)]);
           });
           pen.poly(pts, { stroke: patterns ? "ink" : SERIES[si % 5], sw: 1.3, close: false, dash: patterns ? [[], [3, 2], [1, 2], [5, 2, 1, 2], [2, 2]][si % 5] : null });
-          for (const [x2, y] of pts) pen.ellipse(x2, y, 1.8, 1.8, { fill: patterns ? "ink" : SERIES[si % 5] });
+          for (const [x, y] of pts) pen.ellipse(x, y, 1.8, 1.8, { fill: patterns ? "ink" : SERIES[si % 5] });
         });
       } else if (kind === "box") {
         const bw = slot * 0.45;
-        ser.forEach((s, i2) => {
-          const v = s.values.length !== 5 ? s.values.slice().sort((p, q) => p - q) : s.values, x2 = ml + slot * (i2 + 0.5), [mn_, q1, md, q3] = v, mx_ = v[v.length - 1];
-          pen.line(x2, Y(mx_), x2, Y(mn_), "ink", 0.8);
-          pen.rect(x2 - bw / 2, Y(q3), bw, Y(q1) - Y(q3), { fill: "accent.soft", stroke: "ink", sw: 0.8 });
-          pen.line(x2 - bw / 2, Y(md), x2 + bw / 2, Y(md), "ink", 1.4);
-          for (const yy of [mn_, mx_]) pen.line(x2 - bw / 4, Y(yy), x2 + bw / 4, Y(yy), "ink", 0.8);
+        ser.forEach((s, i) => {
+          const v = s.values.length !== 5 ? s.values.slice().sort((p, q) => p - q) : s.values, x = ml + slot * (i + 0.5), [mn_, q1, md, q3] = v, mx_ = v[v.length - 1];
+          pen.line(x, Y(mx_), x, Y(mn_), "ink", 0.8);
+          pen.rect(x - bw / 2, Y(q3), bw, Y(q1) - Y(q3), { fill: "accent.soft", stroke: "ink", sw: 0.8 });
+          pen.line(x - bw / 2, Y(md), x + bw / 2, Y(md), "ink", 1.4);
+          for (const yy of [mn_, mx_]) pen.line(x - bw / 4, Y(yy), x + bw / 4, Y(yy), "ink", 0.8);
         });
       }
       for (const an of b.annotate || []) {
         const at = an.at;
         const idx = labels.includes(at) ? labels.indexOf(at) : Number.isInteger(at) && at < n ? at : null;
         if (idx !== null) {
-          const x2 = ml + slot * (idx + 0.5);
-          pen.line(x2, mt, x2, mt + PH, "danger", 0.8, [2, 2]);
-          pen.text(x2 + 2, mt + fs, fallback(an.text || ""), ctx.f_bold, fs, "danger");
+          const x = ml + slot * (idx + 0.5);
+          pen.line(x, mt, x, mt + PH, "danger", 0.8, [2, 2]);
+          pen.text(x + 2, mt + fs, fallback(an.text || ""), ctx.f_bold, fs, "danger");
         }
       }
     };
@@ -6068,95 +6073,180 @@ var SMgen = (() => {
   }
   function nodeItem(ctx, nd, maxw) {
     const shape = nd.shape || "box", pw = ctx.sp(1.1), sz = ctx.size(-0.5), lab = has(nd, "label") ? nd.label : nd.id;
-    let nat = maxOf(plain(lab).split("\n").map((x2) => sw2(x2, ctx.f_body, sz)).concat([0])) * 1.08;
+    let nat = maxOf(plain(lab).split("\n").map((x) => sw2(x, ctx.f_body, sz)).concat([0])) * 1.08;
     if (plain(lab).length > 18) nat = Math.min(nat, maxw * 0.62);
     const w_ = Math.min(maxw, Math.max(nat, 10 * MM) + 2 * pw), t2 = ctx.text(lab, w_ - 2 * pw, { align: "center", size: -0.5 }), h = t2.h + 2 * pw + (shape === "decision" ? ctx.sp(0.8) : 0);
     return [w_ + (shape === "decision" ? ctx.sp(2) : 0), h, t2, shape, nd];
   }
   function b_graph(ctx, b, w) {
     const nodes = b.nodes, edges = b.edges || [], idx = {};
-    nodes.forEach((n2, i2) => {
-      idx[n2.id] = i2;
+    nodes.forEach((n2, i) => {
+      idx[n2.id] = i;
     });
     const its = nodes.map((n2) => nodeItem(ctx, n2, w * 0.46)), lay = (b.layout || {}).mode || "layered", rd = b.rankdir || "TB", n = nodes.length;
     const es = edges.filter((e) => has(idx, e.from) && has(idx, e.to)).map((e) => [idx[e.from], idx[e.to], e]);
     let H, coords = {};
     const pos = {};
+    const via = /* @__PURE__ */ new Map();
     if (lay === "layered") {
       const rank = new Array(n).fill(0);
       for (let k = 0; k < n; k++) for (const [a, c] of es) if (a !== c && rank[c] < rank[a] + 1 && rank[a] + 1 < n) rank[c] = rank[a] + 1;
-      const layers = {};
-      for (let i2 = 0; i2 < n; i2++) (layers[rank[i2]] = layers[rank[i2]] || []).push(i2);
-      const sortedR = () => Object.keys(layers).map(Number).sort((p, q) => p - q);
-      for (let k = 0; k < 3; k++) {
-        for (const r of sortedR().slice(1)) {
-          const bary = (i2) => {
-            const ps = es.filter(([a, c]) => c === i2 && has(pos, a));
-            return ps.length ? sum(ps.map(([a]) => pos[a][0])) / ps.length : 0;
-          };
-          layers[r] = sortedBy(layers[r], (i2) => [bary(i2), i2]);
-          layers[r].forEach((i2, kk) => {
-            pos[i2] = [kk, r];
-          });
+      const nl = Math.max(...rank) + 1, TB = rd === "TB", gx = ctx.sp(2), gy = Math.max(ctx.sp(5), 18), vs = Math.max(ctx.sp(1), 6);
+      let layers = Array.from({ length: nl }, () => []);
+      const lrank = rank.slice(), chains = [];
+      let nv = n;
+      for (let i = 0; i < n; i++) layers[rank[i]].push(i);
+      const links = [], up = [], dn = [];
+      es.forEach(([a, c]) => {
+        if (a === c || rank[c] <= rank[a]) {
+          chains.push(null);
+          return;
         }
-        (layers[0] || []).forEach((i2, kk) => {
-          pos[i2] = [kk, 0];
-        });
-      }
-      for (const r of sortedR()) layers[r].forEach((i2, kk) => {
-        pos[i2] = [kk, r];
+        const path = [a];
+        for (let r = rank[a] + 1; r < rank[c]; r++) {
+          const d = nv++;
+          lrank[d] = r;
+          layers[r].push(d);
+          path.push(d);
+        }
+        path.push(c);
+        chains.push(path);
+        for (let j = 0; j + 1 < path.length; j++) links.push([path[j], path[j + 1]]);
       });
-      const nl = Math.max(...sortedR()) + 1, wid = maxOf(Object.values(layers).map((v) => v.length)), gx = ctx.sp(2), gy = Math.max(ctx.sp(5), 18);
-      if (rd === "TB") {
-        const cellw = (w - gx * (wid - 1)) / wid, rh = {};
-        for (const r of sortedR()) rh[r] = maxOf(layers[r].map((i2) => its[i2][1]));
-        const ys = {};
+      for (let i = 0; i < nv; i++) {
+        up.push([]);
+        dn.push([]);
+      }
+      for (const [u, v] of links) {
+        dn[u].push(v);
+        up[v].push(u);
+      }
+      const pos2 = new Array(nv), setPos = () => layers.forEach((L2) => L2.forEach((i, k) => {
+        pos2[i] = k;
+      }));
+      const crossings = () => {
+        let cnt = 0;
+        for (let r = 0; r < nl - 1; r++) {
+          const ls = links.filter(([u]) => lrank[u] === r);
+          for (let x = 0; x < ls.length; x++) for (let y = x + 1; y < ls.length; y++) if ((pos2[ls[x][0]] - pos2[ls[y][0]]) * (pos2[ls[x][1]] - pos2[ls[y][1]]) < 0) cnt++;
+        }
+        return cnt;
+      };
+      const sweep = (r, nbr) => {
+        const bar = (i) => nbr[i].length ? sum(nbr[i].map((j) => pos2[j])) / nbr[i].length : pos2[i];
+        layers[r] = sortedBy(layers[r], (i) => [bar(i), pos2[i]]);
+        layers[r].forEach((i, k) => {
+          pos2[i] = k;
+        });
+      };
+      setPos();
+      let best = layers.map((l) => l.slice()), bc = crossings();
+      for (let it = 0; it < 12 && bc > 0; it++) {
+        for (let r = 1; r < nl; r++) sweep(r, up);
+        let c1 = crossings();
+        if (c1 < bc) {
+          bc = c1;
+          best = layers.map((l) => l.slice());
+        }
+        for (let r = nl - 2; r >= 0; r--) sweep(r, dn);
+        c1 = crossings();
+        if (c1 < bc) {
+          bc = c1;
+          best = layers.map((l) => l.slice());
+        }
+      }
+      layers = best;
+      setPos();
+      const bsz = [], dsz = [];
+      for (let i = 0; i < nv; i++) {
+        if (i < n) {
+          bsz.push(TB ? its[i][0] : its[i][1]);
+          dsz.push(TB ? its[i][1] : its[i][0]);
+        } else {
+          bsz.push(vs);
+          dsz.push(TB ? vs : 0);
+        }
+      }
+      const gb = TB ? gx : gy, bc_ = new Array(nv).fill(0);
+      for (const L2 of layers) {
+        const tot = sum(L2.map((i) => bsz[i])) + gb * (L2.length - 1);
+        let t = -tot / 2;
+        for (const i of L2) {
+          bc_[i] = t + bsz[i] / 2;
+          t += bsz[i] + gb;
+        }
+      }
+      const relax = (r, nbr) => {
+        const L2 = layers[r], want = L2.map((i) => nbr[i].length ? sum(nbr[i].map((j) => bc_[j])) / nbr[i].length : bc_[i]), ys = [];
+        L2.forEach((i, k) => {
+          let t = want[k];
+          if (k) t = Math.max(t, ys[k - 1] + bsz[L2[k - 1]] / 2 + gb + bsz[i] / 2);
+          ys.push(t);
+        });
+        const shift = sum(L2.map((_, k) => want[k] - ys[k])) / L2.length;
+        L2.forEach((i, k) => {
+          bc_[i] = ys[k] + shift;
+        });
+      };
+      for (let it = 0; it < 6; it++) {
+        for (let r = 1; r < nl; r++) relax(r, up);
+        for (let r = nl - 2; r >= 0; r--) relax(r, dn);
+      }
+      const lo = Math.min(...bc_.map((v, i) => v - bsz[i] / 2)), hi = Math.max(...bc_.map((v, i) => v + bsz[i] / 2));
+      for (let i = 0; i < nv; i++) bc_[i] -= lo;
+      const pt = new Array(nv), E2 = hi - lo;
+      if (TB) {
+        const rh = layers.map((L2) => maxOf(L2.map((i) => dsz[i]).concat([0]))), ys = [];
         let y = 0;
-        for (const r of sortedR()) {
-          ys[r] = y;
+        for (let r = 0; r < nl; r++) {
+          ys.push(y);
           y += rh[r] + gy;
         }
         H = y - gy;
-        for (let i2 = 0; i2 < n; i2++) coords[i2] = [(pos[i2][0] + 0.5 + (wid - layers[pos[i2][1]].length) / 2) * (cellw + gx) - gx / 2, ys[pos[i2][1]] + rh[pos[i2][1]] / 2];
+        let iL = 0, iR = 0;
+        for (let i = 1; i < nv; i++) {
+          if (bc_[i] < bc_[iL]) iL = i;
+          if (bc_[i] > bc_[iR]) iR = i;
+        }
+        const cL = bc_[iL], cR = bc_[iR], hl = bsz[iL] / 2, hr = bsz[iR] / 2, span2 = w - hl - hr;
+        for (let i = 0; i < nv; i++) pt[i] = [cR - cL > 1e-6 && span2 > 0 ? hl + (bc_[i] - cL) * span2 / (cR - cL) : w / 2, ys[lrank[i]] + rh[lrank[i]] / 2];
       } else {
-        const cw = {};
-        for (const r of sortedR()) cw[r] = maxOf(layers[r].map((i2) => its[i2][0]));
-        const tot = sum(Object.values(cw)) + gx * (nl - 1), sc = Math.min(1, w / tot), xs = {};
-        let x2 = 0;
-        for (const r of sortedR()) {
-          xs[r] = x2;
-          x2 += cw[r] * sc + gx * sc;
+        H = E2;
+        const cw = layers.map((L2) => maxOf(L2.map((i) => dsz[i]).concat([0]))), gmin = new Array(Math.max(0, nl - 1)).fill(gx);
+        es.forEach(([a, c, e], k) => {
+          if (e.label && chains[k] && chains[k].length === 2) gmin[rank[a]] = Math.max(gmin[rank[a]], sw2(fallback(e.label), ctx.f_body, ctx.size(-1.5)) + ctx.sp(2.5));
+        });
+        const tot = sum(cw) + sum(gmin), extra = nl > 1 && tot < w ? Math.min((w - tot) / (nl - 1), 8 * gx) : 0, used = tot + extra * (nl - 1), sc = Math.min(1, w / tot), xs = [];
+        let x = tot < w ? (w - used) / 2 : 0;
+        for (let r = 0; r < nl; r++) {
+          xs.push(x);
+          x += cw[r] * sc + ((gmin[r] || 0) + extra) * sc;
         }
-        const hh = maxOf(sortedR().map((r) => sum(layers[r].map((i2) => its[i2][1])) + gy * (layers[r].length - 1)));
-        H = hh;
-        for (const r of sortedR()) {
-          const colH = sum(layers[r].map((i2) => its[i2][1])) + gy * (layers[r].length - 1);
-          let yy = (hh - colH) / 2;
-          for (const i2 of layers[r]) {
-            coords[i2] = [xs[r] + cw[r] * sc / 2, yy + its[i2][1] / 2];
-            yy += its[i2][1] + gy;
-          }
-        }
+        for (let i = 0; i < nv; i++) pt[i] = [xs[lrank[i]] + cw[lrank[i]] * sc / 2, bc_[i]];
       }
+      for (let i = 0; i < n; i++) coords[i] = pt[i];
+      chains.forEach((ch, k) => {
+        if (ch && ch.length > 2) via.set(k, ch.slice(1, -1).map((d) => pt[d]));
+      });
     } else {
       H = b.height ? parseLen(b.height, { em: ctx.body }) : Math.min(w * 0.8, 90 * MM);
-      if (lay === "radial") for (let i2 = 0; i2 < n; i2++) coords[i2] = [w / 2 + (w / 2 - its[i2][0] / 2) * Math.cos(2 * Math.PI * i2 / n - Math.PI / 2) * (n > 1 ? 1 : 0), H / 2 + (H / 2 - its[i2][1] / 2) * Math.sin(2 * Math.PI * i2 / n - Math.PI / 2) * (n > 1 ? 1 : 0)];
+      if (lay === "radial") for (let i = 0; i < n; i++) coords[i] = [w / 2 + (w / 2 - its[i][0] / 2) * Math.cos(2 * Math.PI * i / n - Math.PI / 2) * (n > 1 ? 1 : 0), H / 2 + (H / 2 - its[i][1] / 2) * Math.sin(2 * Math.PI * i / n - Math.PI / 2) * (n > 1 ? 1 : 0)];
       else if (lay === "grid") {
         const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
-        for (let i2 = 0; i2 < n; i2++) coords[i2] = [(i2 % cols + 0.5) * w / cols, (Math.floor(i2 / cols) + 0.5) * H / rows];
+        for (let i = 0; i < n; i++) coords[i] = [(i % cols + 0.5) * w / cols, (Math.floor(i / cols) + 0.5) * H / rows];
       } else {
         const rnd = new PyRandom(has(b, "seed") ? b.seed : 1), P3 = [];
-        for (let i2 = 0; i2 < n; i2++) {
-          const x2 = rnd.random() * w, y = rnd.random() * H;
-          P3.push([x2, y]);
+        for (let i = 0; i < n; i++) {
+          const x = rnd.random() * w, y = rnd.random() * H;
+          P3.push([x, y]);
         }
         const k = Math.sqrt(w * H / Math.max(1, n)) * 0.7;
         for (let it = 0; it < 200; it++) {
           const disp = P3.map(() => [0, 0]);
-          for (let i2 = 0; i2 < n; i2++) for (let j = i2 + 1; j < n; j++) {
-            const dx = P3[i2][0] - P3[j][0], dy = P3[i2][1] - P3[j][1], d = Math.hypot(dx, dy) || 0.01, f = k * k / d;
-            disp[i2][0] += dx / d * f;
-            disp[i2][1] += dy / d * f;
+          for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+            const dx = P3[i][0] - P3[j][0], dy = P3[i][1] - P3[j][1], d = Math.hypot(dx, dy) || 0.01, f = k * k / d;
+            disp[i][0] += dx / d * f;
+            disp[i][1] += dy / d * f;
             disp[j][0] -= dx / d * f;
             disp[j][1] -= dy / d * f;
           }
@@ -6168,33 +6258,44 @@ var SMgen = (() => {
             disp[c][1] += dy / d * f;
           }
           const t = (1 - it / 200) * w / 10;
-          for (let i2 = 0; i2 < n; i2++) {
-            const d = Math.hypot(disp[i2][0], disp[i2][1]) || 0.01;
-            P3[i2][0] = Math.min(w - its[i2][0] / 2, Math.max(its[i2][0] / 2, P3[i2][0] + disp[i2][0] / d * Math.min(d, t)));
-            P3[i2][1] = Math.min(H - its[i2][1] / 2, Math.max(its[i2][1] / 2, P3[i2][1] + disp[i2][1] / d * Math.min(d, t)));
+          for (let i = 0; i < n; i++) {
+            const d = Math.hypot(disp[i][0], disp[i][1]) || 0.01;
+            P3[i][0] = Math.min(w - its[i][0] / 2, Math.max(its[i][0] / 2, P3[i][0] + disp[i][0] / d * Math.min(d, t)));
+            P3[i][1] = Math.min(H - its[i][1] / 2, Math.max(its[i][1] / 2, P3[i][1] + disp[i][1] / d * Math.min(d, t)));
           }
         }
-        for (let i2 = 0; i2 < n; i2++) coords[i2] = [P3[i2][0], P3[i2][1]];
+        for (let i = 0; i < n; i++) coords[i] = [P3[i][0], P3[i][1]];
       }
     }
     const draw = (pen) => {
-      for (const [a, c, e] of es) {
+      es.forEach(([a, c, e], k) => {
         const [x1, y1] = coords[a], [x2, y2] = coords[c];
-        if (a === c) continue;
-        const p1 = clipNode(x1, y1, its[a][0] / 2, its[a][1] / 2, its[a][3], x2, y2, 0.8), p2 = clipNode(x2, y2, its[c][0] / 2, its[c][1] / 2, its[c][3], x1, y1, 1.2);
-        pen.arrow(p1[0], p1[1], p2[0], p2[1], "ink", 1.1, 6.5, { dashed: [3, 2], dotted: [1, 2] }[e.kind] || null);
+        if (a === c) return;
+        const mid = via.get(k) || [], nx_ = mid.length ? mid[0] : [x2, y2], pv = mid.length ? mid[mid.length - 1] : [x1, y1];
+        const p1 = clipNode(x1, y1, its[a][0] / 2, its[a][1] / 2, its[a][3], nx_[0], nx_[1], 0.8), p2 = clipNode(x2, y2, its[c][0] / 2, its[c][1] / 2, its[c][3], pv[0], pv[1], 1.2);
+        const seq = [p1, ...mid, p2], dash = { dashed: [3, 2], dotted: [1, 2] }[e.kind] || null;
+        for (let j = 0; j < seq.length - 2; j++) pen.line(seq[j][0], seq[j][1], seq[j + 1][0], seq[j + 1][1], "ink", 1.1, dash);
+        pen.arrow(seq[seq.length - 2][0], seq[seq.length - 2][1], p2[0], p2[1], "ink", 1.1, 6.5, dash);
         if (e.label) {
-          const mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2, fs = ctx.size(-1.5), ln2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1, nx = -(p2[1] - p1[1]) / ln2, ny = (p2[0] - p1[0]) / ln2, side = nx >= 0 ? 1 : -1, tw = sw2(fallback(e.label), ctx.f_body, fs);
+          let sj = 0, sl = -1;
+          for (let j = 0; j < seq.length - 1; j++) {
+            const l = Math.hypot(seq[j + 1][0] - seq[j][0], seq[j + 1][1] - seq[j][1]);
+            if (l > sl) {
+              sl = l;
+              sj = j;
+            }
+          }
+          const q1 = seq[sj], q2 = seq[sj + 1], mx = (q1[0] + q2[0]) / 2, my = (q1[1] + q2[1]) / 2, fs = ctx.size(-1.5), ln2 = Math.hypot(q2[0] - q1[0], q2[1] - q1[1]) || 1, nx = -(q2[1] - q1[1]) / ln2, ny = (q2[0] - q1[0]) / ln2, side = nx >= 0 ? 1 : -1, tw = sw2(fallback(e.label), ctx.f_body, fs);
           pen.text(mx + side * nx * (tw / 2 + 3), my + side * ny * (fs * 0.6 + 2) + fs * 0.3, fallback(e.label), ctx.f_bold, fs, "muted", "c");
         }
-      }
-      its.forEach(([nw, nh, t2, shape, nd], i2) => {
-        const [x2, y] = coords[i2], tc = toneC2(ctx, nd.tone || "accent");
-        if (shape === "decision") pen.poly([[x2, y - nh / 2], [x2 + nw / 2, y], [x2, y + nh / 2], [x2 - nw / 2, y]], { fill: tc + ".soft", stroke: tc, sw: 1 });
-        else if (shape === "ellipse") pen.ellipse(x2, y, nw / 2, nh / 2, { fill: tc + ".soft", stroke: tc, sw: 1 });
-        else if (shape === "note") pen.rect(x2 - nw / 2, y - nh / 2, nw, nh, { fill: "mark", stroke: "rule", sw: 0.6 });
-        else pen.rect(x2 - nw / 2, y - nh / 2, nw, nh, { fill: tc + ".soft", stroke: tc, sw: 1, r: shape === "round" ? ctx.th.radius * 3 : ctx.th.radius });
-        t2.draw(pen.sub(t2.w ? x2 - t2.w / 2 : x2 - nw / 2 + ctx.sp(1.1), y - t2.h / 2));
+      });
+      its.forEach(([nw, nh, t2, shape, nd], i) => {
+        const [x, y] = coords[i], tc = toneC2(ctx, nd.tone || "accent");
+        if (shape === "decision") pen.poly([[x, y - nh / 2], [x + nw / 2, y], [x, y + nh / 2], [x - nw / 2, y]], { fill: tc + ".soft", stroke: tc, sw: 1 });
+        else if (shape === "ellipse") pen.ellipse(x, y, nw / 2, nh / 2, { fill: tc + ".soft", stroke: tc, sw: 1 });
+        else if (shape === "note") pen.rect(x - nw / 2, y - nh / 2, nw, nh, { fill: "mark", stroke: "rule", sw: 0.6 });
+        else pen.rect(x - nw / 2, y - nh / 2, nw, nh, { fill: tc + ".soft", stroke: tc, sw: 1, r: shape === "round" ? ctx.th.radius * 3 : ctx.th.radius });
+        t2.draw(pen.sub(t2.w ? x - t2.w / 2 : x - nw / 2 + ctx.sp(1.1), y - t2.h / 2));
       });
     };
     return new Item(H, draw, w);
@@ -6205,14 +6306,14 @@ var SMgen = (() => {
     const kids = (v) => {
       if (isObj(v)) {
         if (has(v, "label") && (has(v, "children") || Object.keys(v).length <= 2)) return [v];
-        return Object.entries(v).map(([k, x2]) => ({ label: String(k), children: kids(x2) }));
+        return Object.entries(v).map(([k, x]) => ({ label: String(k), children: kids(x) }));
       }
       if (Array.isArray(v)) {
         let out = [];
-        for (const x2 of v) {
-          if (isObj(x2) && has(x2, "label")) out.push(x2);
-          else if (isObj(x2) || Array.isArray(x2)) out = out.concat(kids(x2));
-          else out.push({ label: pyStr(x2) });
+        for (const x of v) {
+          if (isObj(x) && has(x, "label")) out.push(x);
+          else if (isObj(x) || Array.isArray(x)) out = out.concat(kids(x));
+          else out.push({ label: pyStr(x) });
         }
         return out;
       }
@@ -6262,20 +6363,20 @@ var SMgen = (() => {
     }
     const parent = {};
     let stack = [];
-    rows.forEach(([d], i2) => {
+    rows.forEach(([d], i) => {
       stack = stack.slice(0, d);
-      parent[i2] = stack.length ? stack[stack.length - 1] : null;
-      stack.push(i2);
+      parent[i] = stack.length ? stack[stack.length - 1] : null;
+      stack.push(i);
     });
-    const draw = (pen) => its.forEach(([d, it], i2) => {
-      const x2 = d * ind;
-      if (parent[i2] !== null) {
-        const px = its[parent[i2]][0] * ind + ctx.sp(0.5);
-        pen.line(px, ys[parent[i2]] + its[parent[i2]][1].h, px, ys[i2] + ctx.body * 0.6, "rule", 0.8);
-        pen.line(px, ys[i2] + ctx.body * 0.6, x2 + ctx.sp(0.9), ys[i2] + ctx.body * 0.6, "rule", 0.8);
+    const draw = (pen) => its.forEach(([d, it], i) => {
+      const x = d * ind;
+      if (parent[i] !== null) {
+        const px = its[parent[i]][0] * ind + ctx.sp(0.5);
+        pen.line(px, ys[parent[i]] + its[parent[i]][1].h, px, ys[i] + ctx.body * 0.6, "rule", 0.8);
+        pen.line(px, ys[i] + ctx.body * 0.6, x + ctx.sp(0.9), ys[i] + ctx.body * 0.6, "rule", 0.8);
       }
-      pen.ellipse(x2 + ctx.sp(1), ys[i2] + ctx.body * 0.6, 1.6, 1.6, { fill: "accent" });
-      it.draw(pen.sub(x2 + ctx.sp(1.5), ys[i2]));
+      pen.ellipse(x + ctx.sp(1), ys[i] + ctx.body * 0.6, 1.6, 1.6, { fill: "accent" });
+      it.draw(pen.sub(x + ctx.sp(1.5), ys[i]));
     });
     return new Item(Math.max(0, y - gap), draw, w);
   }
@@ -6294,7 +6395,7 @@ var SMgen = (() => {
     const words = splitWs(plain(label));
     if (!words.length) words.push("");
     const floor = Math.max(ctx.minfont, sz * 0.66);
-    while (sz > floor && maxOf(words.map((x2) => sw2(x2, font, sz))) > avail) sz *= 0.95;
+    while (sz > floor && maxOf(words.map((x) => sw2(x, font, sz))) > avail) sz *= 0.95;
     return sz;
   }
   var lvlSize = (ctx, lvl) => parseFloat(ctx.size(lvl === 1 ? -0.3 : lvl === 2 ? -1 : -1.6));
@@ -6304,23 +6405,23 @@ var SMgen = (() => {
     if (levelW < 20 * MM) return null;
     const measure = (n, lvl, side) => {
       let sz = lvlSize(ctx, lvl);
-      const nat = maxOf(plain(n.label).split("\n").map((x2) => sw2(x2, lvl === 1 ? ctx.f_bold : ctx.f_body, sz)).concat([0])) * 1.12 + 2 * padx, bw = Math.min(levelW, Math.max(nat, 12 * MM)), al = lvl === 1 ? "center" : side > 0 ? "left" : "right";
+      const nat = maxOf(plain(n.label).split("\n").map((x) => sw2(x, lvl === 1 ? ctx.f_bold : ctx.f_body, sz)).concat([0])) * 1.12 + 2 * padx, bw = Math.min(levelW, Math.max(nat, 12 * MM)), al = lvl === 1 ? "center" : side > 0 ? "left" : "right";
       sz = fitWord(ctx, n.label, lvl === 1 ? ctx.f_bold : ctx.f_body, sz, bw - 2 * padx - 1);
       const txt = ctx.text(n.label, bw - 2 * padx, { size: sz, bold: lvl === 1, align: al }), kids = (n.children || []).map((c) => measure(c, lvl + 1, side)), nh = txt.h + 2 * pady;
       return { n, lvl, bw, nh, txt, kids, sh: Math.max(nh + vgap, sum(kids.map((k) => k.sh))) };
     };
     const branches = root.children.map((c) => measure(c, 1, 1)), left = [], right = [];
     let lt = 0, rt = 0;
-    branches.forEach((m, i2) => {
+    branches.forEach((m, i) => {
       if (rt <= lt) {
-        right.push(i2);
+        right.push(i);
         rt += m.sh;
       } else {
-        left.push(i2);
+        left.push(i);
         lt += m.sh;
       }
     });
-    const leftM = left.map((i2) => measure(root.children[i2], 1, -1)), rightM = right.map((i2) => branches[i2]);
+    const leftM = left.map((i) => measure(root.children[i], 1, -1)), rightM = right.map((i) => branches[i]);
     const rootTxt = ctx.text(root.label, rootw - 2 * padx, { size: rsz, bold: true, align: "center", color: "paper" });
     const H = Math.max(lt, rt, rootTxt.h + 4 * pady) + vgap, cx = w / 2, recs = [];
     const xin = (side, lvl) => cx + side * (rootw / 2 + gx + (lvl - 1) * (levelW + gx));
@@ -6399,9 +6500,9 @@ var SMgen = (() => {
       }
     };
     let tot = sum(root.children.map(leaves)) || 1, a = -Math.PI / 2;
-    root.children.forEach((c, i2) => {
+    root.children.forEach((c, i) => {
       const span2 = 2 * Math.PI * leaves(c) / tot;
-      lay(c, 1, a, a + span2, SPIDER[i2 % SPIDER.length], null);
+      lay(c, 1, a, a + span2, SPIDER[i % SPIDER.length], null);
       a += span2;
     });
     const rsz = parseFloat(ctx.size(0.2)), rw = Math.min(w * 0.26, Math.max(24 * MM, sw2(plain(root.label), ctx.f_bold, rsz) + 2 * padx)), rtxt = ctx.text(root.label, rw - 2 * padx, { size: rsz, bold: true, align: "center", color: "paper" });
@@ -6437,15 +6538,15 @@ var SMgen = (() => {
     const anchor = (ref) => {
       const r = ref.replace(/:/g, "."), k = r.indexOf("."), sid = k < 0 ? r : r.slice(0, k), side = k < 0 ? "" : r.slice(k + 1), s = byid[sid];
       if (!s) return [0, 0];
-      const [x2, y, ww, hh] = boxOf(s);
-      return { top: [x2 + ww / 2, y], bottom: [x2 + ww / 2, y + hh], left: [x2, y + hh / 2], right: [x2 + ww, y + hh / 2] }[side] || [x2 + ww / 2, y + hh / 2];
+      const [x, y, ww, hh] = boxOf(s);
+      return { top: [x + ww / 2, y], bottom: [x + ww / 2, y + hh], left: [x, y + hh / 2], right: [x + ww, y + hh / 2] }[side] || [x + ww / 2, y + hh / 2];
     };
     const draw = (pen) => {
       pen.rect(0, 0, cw, ch, { stroke: "rule", sw: ctx.th.hair });
       const order = sortedBy(shapes, (s) => (s.style || {}).layer === "behind" ? 0 : 1);
       for (const s of order) {
         const st = s.style || {}, t = s.type;
-        const [x2, y, ww, hh] = boxOf(s);
+        const [x, y, ww, hh] = boxOf(s);
         let fill = st.fill || null, stroke = has(st, "stroke") ? st.stroke : !fill ? "ink" : null;
         const swd = parseLen(has(st, "strokeWidth") ? st.strokeWidth : "0.5pt", { dflt: 0.5 });
         if (st.tone) {
@@ -6460,13 +6561,13 @@ var SMgen = (() => {
         }
         let p2, x0, y0;
         if (st.rotate) {
-          c.translate(pen.x + x2 + ww / 2, pen.y - y - hh / 2);
+          c.translate(pen.x + x + ww / 2, pen.y - y - hh / 2);
           c.rotate(-st.rotate);
           p2 = new Pen(c, -ww / 2, hh / 2, pen.th, pen.stats);
           x0 = y0 = 0;
         } else {
           p2 = pen;
-          x0 = x2;
+          x0 = x;
           y0 = y;
         }
         const rad = parseFloat(has(st, "radius") ? st.radius : 2) * MM;
@@ -6479,9 +6580,9 @@ var SMgen = (() => {
           if (t === "bracket" || t === "brace") p2.line(x0, y0, x0, y0 + hh, "ink", swd * 2);
         } else if (t === "ellipse") p2.ellipse(x0 + ww / 2, y0 + hh / 2, ww / 2, hh / 2, { fill, stroke, sw: swd, dash });
         else if (t === "line" || t === "arrow") {
-          const x22 = L2(s.x2, "x") || 0, y2 = L2(s.y2, "y") || 0;
-          if (t === "arrow") p2.arrow(x2, y, x22, y2, stroke || "ink", swd, 4, dash, s.heads === "both");
-          else p2.line(x2, y, x22, y2, stroke || "ink", swd, dash);
+          const x2 = L2(s.x2, "x") || 0, y2 = L2(s.y2, "y") || 0;
+          if (t === "arrow") p2.arrow(x, y, x2, y2, stroke || "ink", swd, 4, dash, s.heads === "both");
+          else p2.line(x, y, x2, y2, stroke || "ink", swd, dash);
         } else if (t === "polyline" || t === "polygon") {
           const pts = (s.points || []).map(([a, b_]) => norm2 ? [a * cw, b_ * ch] : [a * MM, b_ * MM]);
           if (pts.length > 1) p2.poly(pts, { fill: t === "polygon" ? fill : null, stroke: stroke || "ink", sw: swd, close: t === "polygon", dash });
@@ -6496,7 +6597,7 @@ var SMgen = (() => {
         } else if (t === "icon") p2.text(x0 + ww / 2, y0 + (hh || ctx.body * 1.5), fallback(ICONS[s.name] || "•"), ctx.f_bold, Math.max(hh, ctx.body * 1.5) * 0.9, stroke || "accent", "c");
         else if (t === "image" && s.asset) {
           try {
-            c.drawImage(loadImage(ctx.project.assetBytes(s.asset)), pen.x + x2, pen.y - y - hh, ww, hh);
+            c.drawImage(loadImage(ctx.project.assetBytes(s.asset)), pen.x + x, pen.y - y - hh, ww, hh);
           } catch (e) {
             throw new SmgenError("canvas image: " + e.message, 5, "E_ASSET_MISSING");
           }
@@ -6543,7 +6644,7 @@ var SMgen = (() => {
     if (pg.orientation === "landscape" && W < H) [W, H] = [H, W];
     let mg = has(pg, "margins") ? pg.margins : "12mm";
     mg = Array.isArray(mg) ? mg : isStr(mg) ? mg.trim().split(/\s+/) : [mg];
-    const mv = mg.map((x2) => parseLen(x2, { dflt: 34 }));
+    const mv = mg.map((x) => parseLen(x, { dflt: 34 }));
     let t, r, b, l;
     if (mv.length === 1) [t, r, b, l] = [mv[0], mv[0], mv[0], mv[0]];
     else if (mv.length === 2) [t, r, b, l] = [mv[0], mv[1], mv[0], mv[1]];
@@ -6554,9 +6655,9 @@ var SMgen = (() => {
   }
   function* strGen(v) {
     if (isStr(v)) yield v;
-    else if (Array.isArray(v)) for (const x2 of v) yield* strGen(x2);
+    else if (Array.isArray(v)) for (const x of v) yield* strGen(x);
     else if (isObj(v)) {
-      for (const [k, x2] of Object.entries(v)) if (!["children", "style", "layout", "when"].includes(k)) yield* strGen(x2);
+      for (const [k, x] of Object.entries(v)) if (!["children", "style", "layout", "when"].includes(k)) yield* strGen(x);
     }
   }
   function stringsOf(b) {
@@ -6663,7 +6764,7 @@ var SMgen = (() => {
           const lv = parseInt(has(b, "level") ? b.level : 2, 10);
           cnt[lv - 1]++;
           for (let k = lv; k < 4; k++) cnt[k] = 0;
-          this.hnum.set(b.id, cnt.slice(0, lv).filter((x2) => x2).join(".") || String(cnt[lv - 1]));
+          this.hnum.set(b.id, cnt.slice(0, lv).filter((x) => x).join(".") || String(cnt[lv - 1]));
           this.headings.push([lv, b.text, b.id]);
         }
         if (t === "formula" && b.numbered) {
@@ -6675,7 +6776,7 @@ var SMgen = (() => {
         for (const s of stringsOf(b)) ts = ts.concat(termsIn(s));
         if (ts.length) {
           this.terms_by_block.set(b.id, ts);
-          for (const x2 of ts) if (!order.includes(x2)) order.push(x2);
+          for (const x of ts) if (!order.includes(x)) order.push(x);
         }
       }
       this.term_order = order;
@@ -6799,12 +6900,12 @@ var SMgen = (() => {
     get npages() {
       return this.pages.length;
     }
-    page_used(i2) {
-      return this.pages.length ? Math.max(...this.pages[i2].y) : 0;
+    page_used(i) {
+      return this.pages.length ? Math.max(...this.pages[i].y) : 0;
     }
     overflow_mm(target) {
       let s = 0;
-      for (let i2 = target; i2 < this.npages; i2++) s += this.page_used(i2);
+      for (let i = target; i < this.npages; i++) s += this.page_used(i);
       return s / MM;
     }
   };
@@ -6818,11 +6919,11 @@ var SMgen = (() => {
   function runLayout(prep, st) {
     const g = prep.geom, N = g.cols, colw = g.colw, gut = g.gutter, H = g.bh, gap = prep.theme.unit_pt * 0.9 * DENSITY[st.density].space * st.gapmul;
     const blocks = prep.flow.filter((b) => !st.dropped.has(b.id));
-    let units = [], i2 = 0;
-    while (i2 < blocks.length) {
-      const grp = [blocks[i2]];
-      while ((grp[grp.length - 1].layout || {}).keep === "with-next" && i2 + grp.length < blocks.length) grp.push(blocks[i2 + grp.length]);
-      i2 += grp.length;
+    let units = [], i = 0;
+    while (i < blocks.length) {
+      const grp = [blocks[i]];
+      while ((grp[grp.length - 1].layout || {}).keep === "with-next" && i + grp.length < blocks.length) grp.push(blocks[i + grp.length]);
+      i += grp.length;
       units.push(grp);
     }
     const tail = units.filter((u) => (u[0].type === "answerKey" || u[0].type === "_sources") && (u[0].placement || "last-page") === "last-page");
@@ -6830,8 +6931,57 @@ var SMgen = (() => {
     const lay = new Layout(), newPage = () => lay.pages.push({ y: new Array(N).fill(0), pl: [] });
     newPage();
     let force = false;
-    for (const u of units) {
-      const first = u[0], fl2 = Object.assign({}, first.layout || {});
+    const eff = (bb) => {
+      const l = Object.assign({}, bb.layout || {});
+      if (!has(l, "span") && WIDE_DEFAULT.has(bb.type)) l.span = "full";
+      return l;
+    };
+    const prepUnit = (u) => {
+      const first = u[0], span2 = Math.max(...u.map((bb) => spanOf(eff(bb), N, g.orig_cols))), w = span2 * colw + (span2 - 1) * gut;
+      const items = u.map((b) => [b, prep.item(b, w, st.density, (has(st.shrink, b.id) ? st.shrink[b.id] : 1) * st.grow)]).filter(([, it]) => it.h > 0);
+      if (!items.length) return null;
+      return { first, span: span2, w, items, h: sum(items.map(([, it]) => it.h)) + gap * (items.length - 1) };
+    };
+    const putItems = (pg, pu, c, top, why, over) => {
+      let y = top;
+      for (const [b, it] of pu.items) {
+        const p = { id: b.id, blk: b, item: it, page: lay.pages.length - 1, col: c, span: pu.span, x: c * (colw + gut), y, w: pu.w, h: it.h, scale: has(st.shrink, b.id) ? st.shrink[b.id] : 1, grow: st.grow, why, oversize: over };
+        pg.pl.push(p);
+        lay.placed.set(b.id, p);
+        y += it.h + gap;
+      }
+    };
+    const done = /* @__PURE__ */ new Set();
+    const backfill = (pg, ui, c, span2, top) => {
+      for (let guard = 0; guard < 64; guard++) {
+        let found = null;
+        for (let vj2 = ui + 1; vj2 < units.length && !found; vj2++) {
+          if (done.has(vj2)) continue;
+          const v = units[vj2], vf = v[0], vl = vf.layout || {};
+          if (vf.type === "pageBreak" || vl.break === "before" || vl.break === "after" || vf.id === prep.toc_id) break;
+          if (tail.includes(v) || vl.region === "side" || vf.type === "answerKey" && prep.key_own) continue;
+          const pv2 = prepUnit(v);
+          if (!pv2 || pv2.span > span2) continue;
+          let bt = null, bc = -1;
+          for (let cc2 = c; cc2 <= c + span2 - pv2.span; cc2++) {
+            const t2 = Math.max(...pg.y.slice(cc2, cc2 + pv2.span));
+            if (t2 + pv2.h + gap <= top + 0.5 && (bt === null || t2 < bt)) {
+              bt = t2;
+              bc = cc2;
+            }
+          }
+          if (bt !== null) found = [vj2, pv2, bc, bt];
+        }
+        if (!found) return;
+        const [vj, pv, cc, t] = found;
+        done.add(vj);
+        putItems(pg, pv, cc, t, "backfilled into gap beside a wider block", false);
+        for (let k = cc; k < cc + pv.span; k++) pg.y[k] = Math.min(H, t + pv.h + gap);
+      }
+    };
+    for (let ui = 0; ui < units.length; ui++) {
+      if (done.has(ui)) continue;
+      const u = units[ui], first = u[0], fl2 = Object.assign({}, first.layout || {});
       if (!has(fl2, "span") && WIDE_DEFAULT.has(first.type)) fl2.span = "full";
       if (first.type === "answerKey" && prep.key_own) fl2.break = "before";
       if (first.id === prep.toc_id && prep.contents_own) fl2.break = "after";
@@ -6839,15 +6989,9 @@ var SMgen = (() => {
         force = true;
         continue;
       }
-      const eff = (bb) => {
-        const l = Object.assign({}, bb.layout || {});
-        if (!has(l, "span") && WIDE_DEFAULT.has(bb.type)) l.span = "full";
-        return l;
-      };
-      const span2 = Math.max(...u.map((bb) => spanOf(eff(bb), N, g.orig_cols))), w = span2 * colw + (span2 - 1) * gut;
-      let items = u.map((b) => [b, prep.item(b, w, st.density, (has(st.shrink, b.id) ? st.shrink[b.id] : 1) * st.grow)]).filter(([, it]) => it.h > 0);
-      if (!items.length) continue;
-      const h = sum(items.map(([, it]) => it.h)) + gap * (items.length - 1);
+      const pu = prepUnit(u);
+      if (!pu) continue;
+      const { span: span2, h } = pu;
       let pg = lay.pages[lay.pages.length - 1];
       if ((force || fl2.break === "before") && pg.y.some((v) => v)) {
         newPage();
@@ -6870,7 +7014,7 @@ var SMgen = (() => {
       }
       let top, c, over;
       if (cands.length) {
-        [top, c] = minBy(cands, (x2) => x2);
+        [top, c] = minBy(cands, (x) => x);
         why = why || "lowest feasible top among " + cands.length + " candidate column start(s)";
         over = false;
       } else {
@@ -6881,13 +7025,8 @@ var SMgen = (() => {
         lay.oversize.push(first.id);
         if ((fl2.fit || "shrink") === "error") lay.errors.push(first.id);
       }
-      let y = top;
-      for (const [b, it] of items) {
-        const p = { id: b.id, blk: b, item: it, page: lay.pages.length - 1, col: c, span: span2, x: c * (colw + gut), y, w, h: it.h, scale: has(st.shrink, b.id) ? st.shrink[b.id] : 1, grow: st.grow, why, oversize: over };
-        pg.pl.push(p);
-        lay.placed.set(b.id, p);
-        y += it.h + gap;
-      }
+      if (!over && span2 > 1 && !fl2.break) backfill(pg, ui, c, span2, top);
+      putItems(pg, pu, c, top, why, over);
       const end = !over ? Math.min(H, top + h + gap) : H;
       for (let k = c; k < c + span2; k++) pg.y[k] = end;
     }
@@ -6942,7 +7081,7 @@ var SMgen = (() => {
       for (const prio of [5, 4, 3, 2]) {
         if (!bad(lay)) break;
         let cand = prep.flow.filter((b) => (has(b.layout || {}, "priority") ? b.layout.priority : 3) === prio && !st.dropped.has(b.id) && b.type !== "pageBreak");
-        if (prio === 3 && lay.oversize.length) cand = cand.concat(lay.oversize.map((i2) => prep.byid[i2]).filter((b) => !cand.includes(b)));
+        if (prio === 3 && lay.oversize.length) cand = cand.concat(lay.oversize.map((i) => prep.byid[i]).filter((b) => !cand.includes(b)));
         if (!cand.length) continue;
         let sc = 1;
         const prev = lay;
@@ -6976,12 +7115,12 @@ var SMgen = (() => {
     rep.contents = !!prep.toc_id;
     if (prep.columns_tried) rep.columnsTried = prep.columns_tried;
     let u = 0;
-    for (let i2 = 0; i2 < lay.npages; i2++) u += lay.page_used(i2);
+    for (let i = 0; i < lay.npages; i++) u += lay.page_used(i);
     rep.used = pyRound(u / Math.max(1, lay.npages * prep.geom.bh), 3);
     rep.density = st.density;
     if (target && lay.npages > target) {
       rep.overflow = [];
-      for (let i2 = target; i2 < lay.npages; i2++) rep.overflow.push({ page: i2 + 1, region: "main", excessMm: pyRound(lay.page_used(i2) / MM, 1) });
+      for (let i = target; i < lay.npages; i++) rep.overflow.push({ page: i + 1, region: "main", excessMm: pyRound(lay.page_used(i) / MM, 1) });
     }
     for (const bid of lay.oversize) rep.overflow.push({ page: lay.placed.get(bid).page + 1, region: "main", block: bid, excessMm: pyRound((lay.placed.get(bid).h - prep.geom.bh) / MM, 1) });
     for (const [bid, p] of lay.placed) {
@@ -7015,7 +7154,7 @@ var SMgen = (() => {
   function fillPages(prep, st, lay, tgt, rep, maxScale) {
     const H = prep.geom.bh, used = (l) => {
       let s = 0;
-      for (let i2 = 0; i2 < l.npages; i2++) s += l.page_used(i2);
+      for (let i = 0; i < l.npages; i++) s += l.page_used(i);
       return s / Math.max(1, l.npages * H);
     };
     const wbset = (l, s) => {
@@ -7028,12 +7167,12 @@ var SMgen = (() => {
       let l;
       for (let k = 0; k < 30; k++) {
         l = layoutStable(prep, s);
-        const badIds = [...wbset(l, s)].filter((i2) => !baseWb.has(i2));
+        const badIds = [...wbset(l, s)].filter((i) => !baseWb.has(i));
         let moved = false;
-        for (const i2 of badIds) {
-          const cur = has(s.shrink, i2) ? s.shrink[i2] : 1;
+        for (const i of badIds) {
+          const cur = has(s.shrink, i) ? s.shrink[i] : 1;
           if (cur * s.grow > 1 + 1e-6) {
-            s.shrink[i2] = Math.max(1 / s.grow, cur * 0.95);
+            s.shrink[i] = Math.max(1 / s.grow, cur * 0.95);
             moved = true;
           }
         }
@@ -7060,7 +7199,7 @@ var SMgen = (() => {
     }
     st.gapmul = gLo;
     const best = layoutStable(prep, st);
-    const cappedIds = Object.keys(st.shrink).filter((i2) => st.shrink[i2] < 1).sort();
+    const cappedIds = Object.keys(st.shrink).filter((i) => st.shrink[i] < 1).sort();
     if (lo > 1.001 || gLo > 1.01) rep.applied.push({ strategy: "grow", scale: pyRound(lo, 3), gapScale: pyRound(gLo, 2), cappedBlocks: cappedIds, fillBefore: pyRound(before, 3), fillAfter: pyRound(used(best), 3) });
     rep.fill = { scale: pyRound(lo, 3), gapScale: pyRound(gLo, 2), used: pyRound(used(best), 3) };
     return [best, st];
@@ -7121,9 +7260,9 @@ var SMgen = (() => {
   function finalize(prep, lay) {
     const defined = new Set([...lay.placed.keys()].map(dest));
     for (const p of lay.placed.values()) if (p.blk.type === "glossary") for (const [t] of prep.glossary_entries(!!p.blk.includeUnused, "alpha")) defined.add(tdest(t));
-    const dead = [...prep.links_wanted].filter((x2) => !defined.has(x2));
-    if (dead.some((x2) => !prep.dead_links.has(x2))) {
-      for (const x2 of dead) prep.dead_links.add(x2);
+    const dead = [...prep.links_wanted].filter((x) => !defined.has(x));
+    if (dead.some((x) => !prep.dead_links.has(x))) {
+      for (const x of dead) prep.dead_links.add(x);
       prep.cache.clear();
       prep.page_version++;
       lay = layoutStable(prep, prep.state);
@@ -7160,8 +7299,8 @@ var SMgen = (() => {
         c.setFont(ctx.f_body, th.body_pt * 0.82);
         c.setFillColor(th.color("muted"));
         for (const [pos, fn] of [["left", "drawString"], ["center", "drawCentredString"], ["right", "drawRightString"]]) if (cfg[pos]) {
-          const x2 = { left: g.left, center: g.left + g.bw / 2, right: g.W - g.right }[pos];
-          c[fn](x2, y, fallback(tpl(cfg[pos], prep, pi + 1, npages)));
+          const x = { left: g.left, center: g.left + g.bw / 2, right: g.W - g.right }[pos];
+          c[fn](x, y, fallback(tpl(cfg[pos], prep, pi + 1, npages)));
         }
         const ly = hdr ? y - th.body_pt * 0.5 : y + th.body_pt * 1.1;
         c.setStrokeColor(th.color("rule"));
@@ -7215,17 +7354,17 @@ var SMgen = (() => {
   function fontsReport(prep) {
     const out = [];
     for (const [key, [rn, resolved, fb]] of prep.fonts.reg) {
-      const i2 = key.lastIndexOf("|");
-      out.push({ requested: key.slice(0, i2), resolved, fallback: fb, mono: key.slice(i2 + 1) === "true" });
+      const i = key.lastIndexOf("|");
+      out.push({ requested: key.slice(0, i), resolved, fallback: fb, mono: key.slice(i + 1) === "true" });
     }
     return out;
   }
 
   // src/export.js
-  var P = (x2) => x2 !== null && x2 !== void 0 ? plain(x2) : "";
+  var P = (x) => x !== null && x !== void 0 ? plain(x) : "";
   var itemText = (it) => isStr(it) ? it : it.text || "";
   function blockMd(b, prep) {
-    const t = b.type, sp = prep.policy !== "hidden" ? (x2) => "||" + x2 + "||" : () => "";
+    const t = b.type, sp = prep.policy !== "hidden" ? (x) => "||" + x + "||" : () => "";
     if (t === "heading") return "#".repeat(parseInt(has(b, "level") ? b.level : 2, 10)) + " " + P(b.text);
     if (t === "paragraph") return P(b.text);
     if (t === "quote") return "> " + P(b.text) + (b.attribution ? "\n> — " + b.attribution : "");
@@ -7244,17 +7383,17 @@ var SMgen = (() => {
       rec(b.items || [], 0);
       return out.join("\n");
     }
-    if (t === "numbered") return b.items.map((it, i2) => i2 + 1 + ". " + P(itemText(it))).join("\n");
-    if (t === "steps") return b.items.map((it, i2) => i2 + 1 + ". " + P(isStr(it) ? it : (it.title || "") + " " + (it.text || ""))).join("\n");
-    if (t === "terms") return b.items.map((i2) => "- **" + P(i2.term) + "** — " + P(i2.def)).join("\n");
-    if (t === "kv") return b.items.map((i2) => "- **" + P(i2.k) + "**: " + P(i2.v)).join("\n");
-    if (t === "qa") return b.items.map((q, i2) => i2 + 1 + ". " + P(q.q) + "\n   - " + sp(P(has(q, "a") ? q.a : ""))).join("\n");
+    if (t === "numbered") return b.items.map((it, i) => i + 1 + ". " + P(itemText(it))).join("\n");
+    if (t === "steps") return b.items.map((it, i) => i + 1 + ". " + P(isStr(it) ? it : (it.title || "") + " " + (it.text || ""))).join("\n");
+    if (t === "terms") return b.items.map((i) => "- **" + P(i.term) + "** — " + P(i.def)).join("\n");
+    if (t === "kv") return b.items.map((i) => "- **" + P(i.k) + "**: " + P(i.v)).join("\n");
+    if (t === "qa") return b.items.map((q, i) => i + 1 + ". " + P(q.q) + "\n   - " + sp(P(has(q, "a") ? q.a : ""))).join("\n");
     if (t === "flashcards") return b.cards.map((c) => "- **" + P(c.front) + "** → " + sp(P(c.back))).join("\n");
     if (t === "matching") {
       const o = matchingOrder(b, prep.seed), ps = b.pairs;
-      return ps.map((_, i2) => i2 + 1 + ". " + P(ps[i2].left) + "  ⇢  " + String.fromCharCode(97 + i2) + ") " + P(ps[o[i2]].right) + "  " + sp("→ " + String.fromCharCode(97 + o.indexOf(i2)))).join("\n");
+      return ps.map((_, i) => i + 1 + ". " + P(ps[i].left) + "  ⇢  " + String.fromCharCode(97 + i) + ") " + P(ps[o[i]].right) + "  " + sp("→ " + String.fromCharCode(97 + o.indexOf(i)))).join("\n");
     }
-    if (t === "proscons") return "**Pros**\n" + (b.pros || []).map((x2) => "- " + P(x2)).join("\n") + "\n\n**Cons**\n" + (b.cons || []).map((x2) => "- " + P(x2)).join("\n");
+    if (t === "proscons") return "**Pros**\n" + (b.pros || []).map((x) => "- " + P(x)).join("\n") + "\n\n**Cons**\n" + (b.cons || []).map((x) => "- " + P(x)).join("\n");
     if (["tree", "mindmap", "spider"].includes(t)) {
       const out = [];
       const rec = (n, d) => {
@@ -7274,7 +7413,7 @@ var SMgen = (() => {
       const cols = b.columns, rows = ["| " + cols.map((c) => P(has(c, "label") ? c.label : c.key)).join(" | ") + " |", "|" + "---|".repeat(cols.length)];
       for (const r of b.rows) {
         const v = r && !Array.isArray(r) ? cols.map((c) => has(r, c.key) ? r[c.key] : "") : r;
-        rows.push("| " + v.map((x2) => P(String(x2))).join(" | ") + " |");
+        rows.push("| " + v.map((x) => P(String(x))).join(" | ") + " |");
       }
       return rows.join("\n");
     }
@@ -7282,16 +7421,16 @@ var SMgen = (() => {
     if (t === "formulaCard") return "**Formula:** $$ " + b.math + " $$\n" + (b.vars || []).map((v) => "- " + v.sym + ": " + (v.meaning || "")).join("\n");
     if (t === "glossary") return prep.glossary_entries(false, "alpha").map(([a, d]) => "- **" + a + "** — " + P(d)).join("\n");
     if (t === "answerKey") return prep.answer_entries.map((e) => "- **" + e.label + "** " + P(e.text)).join("\n");
-    if (t === "workedExample") return "**Given:** " + P(b.given) + "\n**Find:** " + P(b.find) + "\n" + b.steps.map((s, i2) => i2 + 1 + ". " + P(s.do) + " — *" + P(s.why || "") + "*").join("\n");
-    if (t === "practice") return b.problems.map((p, i2) => i2 + 1 + ". " + P(p.stem) + (p.marks ? " (" + p.marks + " marks)" : "")).join("\n");
+    if (t === "workedExample") return "**Given:** " + P(b.given) + "\n**Find:** " + P(b.find) + "\n" + b.steps.map((s, i) => i + 1 + ". " + P(s.do) + " — *" + P(s.why || "") + "*").join("\n");
+    if (t === "practice") return b.problems.map((p, i) => i + 1 + ". " + P(p.stem) + (p.marks ? " (" + p.marks + " marks)" : "")).join("\n");
     if (["divider", "spacer", "pageBreak", "_sources"].includes(t)) return t === "divider" ? "---" : "";
     return "<!-- " + t + " block omitted in markdown export -->";
   }
   function toMd(prep) {
     const t = (prep.doc.meta || {}).title || "", parts = t ? ["# " + P(t)] : [];
     for (const b of prep.flow) {
-      const x2 = blockMd(b, prep);
-      if (x2) parts.push(x2);
+      const x = blockMd(b, prep);
+      if (x) parts.push(x);
     }
     return parts.join("\n\n") + "\n";
   }
@@ -7311,34 +7450,34 @@ var SMgen = (() => {
       return s.replace(/(?<!\*)\*(.+?)\*(?!\*)/g, "<em>$1</em>");
     };
     const lines = md.split("\n");
-    let i2 = 0;
-    while (i2 < lines.length) {
-      const l = lines[i2];
+    let i = 0;
+    while (i < lines.length) {
+      const l = lines[i];
       if (l.startsWith("```")) {
         flush();
-        let j = i2 + 1;
+        let j = i + 1;
         const code = [];
         while (j < lines.length && !lines[j].startsWith("```")) {
           code.push(lines[j]);
           j++;
         }
         out.push("<pre><code>" + htmlEscape(code.join("\n")) + "</code></pre>");
-        i2 = j + 1;
+        i = j + 1;
         continue;
       }
       let m = /^(#{1,6}) (.*)/.exec(l);
       if (m) {
         flush();
         out.push("<h" + m[1].length + ">" + inline(m[2]) + "</h" + m[1].length + ">");
-        i2++;
+        i++;
         continue;
       }
       if (l.startsWith("|")) {
         flush();
         const rows = [];
-        while (i2 < lines.length && lines[i2].startsWith("|")) {
-          if (!/^\|[-| ]+\|$/.test(lines[i2])) rows.push(lines[i2].replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
-          i2++;
+        while (i < lines.length && lines[i].startsWith("|")) {
+          if (!/^\|[-| ]+\|$/.test(lines[i])) rows.push(lines[i].replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+          i++;
         }
         out.push("<table>" + rows.map((r, k) => "<tr>" + r.map((c) => "<" + (k === 0 ? "th" : "td") + ">" + inline(c) + "</" + (k === 0 ? "th" : "td") + ">").join("") + "</tr>").join("") + "</table>");
         continue;
@@ -7346,17 +7485,17 @@ var SMgen = (() => {
       if (/^\s*(- |\d+\. )/.test(l)) {
         flush();
         const tag = /^\s*\d+\./.test(l) ? "ol" : "ul", items = [];
-        while (i2 < lines.length && /^\s*(- |\d+\. |   - )/.test(lines[i2])) {
-          items.push(lines[i2].replace(/^\s*(- |\d+\. )/, ""));
-          i2++;
+        while (i < lines.length && /^\s*(- |\d+\. |   - )/.test(lines[i])) {
+          items.push(lines[i].replace(/^\s*(- |\d+\. )/, ""));
+          i++;
         }
-        out.push("<" + tag + ">" + items.map((x2) => "<li>" + inline(x2) + "</li>").join("") + "</" + tag + ">");
+        out.push("<" + tag + ">" + items.map((x) => "<li>" + inline(x) + "</li>").join("") + "</" + tag + ">");
         continue;
       }
       if (l.startsWith(">")) {
         flush();
         out.push("<blockquote>" + inline(l.replace(/^[> ]+/, "")) + "</blockquote>");
-        i2++;
+        i++;
         continue;
       }
       if (!l.trim()) flush();
@@ -7364,7 +7503,7 @@ var SMgen = (() => {
         flush();
         out.push("<hr>");
       } else buf.push(inline(l));
-      i2++;
+      i++;
     }
     flush();
     const css = "details.spoiler{display:inline-block;vertical-align:top;background:#eef3ff;border-radius:.3rem;padding:.05rem .4rem}details.spoiler summary{cursor:pointer;color:#1f6feb}body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:.3rem .6rem}blockquote{border-left:4px solid #1f6feb;margin:1rem 0;padding:.2rem 1rem;background:#f4f8ff}";
@@ -7418,8 +7557,8 @@ var SMgen = (() => {
   var refsOf = (doc) => {
     const out = /* @__PURE__ */ new Set();
     const rec = (v, k) => {
-      if (isObj(v)) for (const [kk, x2] of Object.entries(v)) rec(x2, kk);
-      else if (Array.isArray(v)) v.forEach((x2) => rec(x2, k));
+      if (isObj(v)) for (const [kk, x] of Object.entries(v)) rec(x, kk);
+      else if (Array.isArray(v)) v.forEach((x) => rec(x, k));
       else if (isStr(v) && ["asset", "dataRef", "over"].includes(k) && !v.startsWith("data:") && !v.startsWith("@") && !v.includes("://")) out.add(normpath(v.replace(/\\/g, "/")));
     };
     rec(doc);
@@ -7449,7 +7588,7 @@ var SMgen = (() => {
   // src/guide.js
   function pj(v) {
     if (Array.isArray(v)) return "[" + v.map(pj).join(", ") + "]";
-    if (isObj(v)) return "{" + Object.entries(v).map(([k, x2]) => JSON.stringify(k) + ": " + pj(x2)).join(", ") + "}";
+    if (isObj(v)) return "{" + Object.entries(v).map(([k, x]) => JSON.stringify(k) + ": " + pj(x)).join(", ") + "}";
     return JSON.stringify(v === void 0 ? null : v);
   }
   function fdesc(d) {
@@ -7574,7 +7713,7 @@ var SMgen = (() => {
   }
   var variantsOf = (o) => {
     let v = [];
-    for (const x2 of [].concat(o.variants || o.variant || [])) v = v.concat(String(x2).split(",").filter((y) => y));
+    for (const x of [].concat(o.variants || o.variant || [])) v = v.concat(String(x).split(",").filter((y) => y));
     if (o.inkSaver && !v.includes("ink-saver")) v.push("ink-saver");
     return v;
   };
@@ -7621,13 +7760,13 @@ var SMgen = (() => {
   var P2 = (input, o = {}) => loadProject(input, o.assets);
   function validate(input, o = {}) {
     const p = P2(input, o), d = validateSchema(p.doc, !o.lenient, !!o.partial);
-    return { ok: !d.some((x2) => x2.severity === "error"), diagnostics: d };
+    return { ok: !d.some((x) => x.severity === "error"), diagnostics: d };
   }
   function lint2(input, o = {}) {
     const p = P2(input, o), sd = validateSchema(p.doc, !o.lenient);
     if (sd.some((d2) => d2.severity === "error")) return { ok: false, diagnostics: sd };
     const d = lint(p, o.profile || "default", o.coverage || null);
-    return { ok: !d.some((x2) => isFail(x2, o.failOn || "error")), diagnostics: sd.concat(d) };
+    return { ok: !d.some((x) => isFail(x, o.failOn || "error")), diagnostics: sd.concat(d) };
   }
   function fix(input, o = {}) {
     const [doc, applied] = autofix(P2(input, o));
@@ -7658,7 +7797,7 @@ var SMgen = (() => {
     const ib = prep.theme.ink_budget;
     report.inkFraction = Math.round(stats.ink_fraction * 1e4) / 1e4;
     if (ib !== null && ib !== void 0 && stats.ink_fraction > ib) report.diagnostics.push(D("W_INK_BUDGET", "/theme/print/inkBudget", "estimated ink coverage " + (100 * stats.ink_fraction).toFixed(1) + "% exceeds budget " + (100 * ib).toFixed(1) + "%", "warn"));
-    report.links = { internal: [...prep.links_wanted].filter((x2) => !prep.dead_links.has(x2)).length, stripped: prep.dead_links.size };
+    report.links = { internal: [...prep.links_wanted].filter((x) => !prep.dead_links.has(x)).length, stripped: prep.dead_links.size };
     Object.assign(report, { written: true, pages: lay.npages, pdfSha256: sha2562(bytes), docSha256: sha2562(dumps(canonicalize(p.doc))), density: prep.state.density });
     return { pdf: bytes, written: true, pages: lay.npages, report };
   }

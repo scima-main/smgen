@@ -189,17 +189,51 @@ function runLayout(prep, st) {
   units = units.filter((u) => !tail.includes(u)).concat(tail);
   const lay = new Layout(), newPage = () => lay.pages.push({ y: new Array(N).fill(0.0), pl: [] });
   newPage(); let force = false;
-  for (const u of units) {
-    const first = u[0], fl = Object.assign({}, first.layout || {});
+  const eff = (bb) => { const l = Object.assign({}, bb.layout || {}); if (!has(l, "span") && WIDE_DEFAULT.has(bb.type)) l.span = "full"; return l; };
+  const prepUnit = (u) => {
+    const first = u[0], span = Math.max(...u.map((bb) => spanOf(eff(bb), N, g.orig_cols))), w = span * colw + (span - 1) * gut;
+    const items = u.map((b) => [b, prep.item(b, w, st.density, (has(st.shrink, b.id) ? st.shrink[b.id] : 1.0) * st.grow)]).filter(([, it]) => it.h > 0);
+    if (!items.length) return null;
+    return { first, span, w, items, h: sum(items.map(([, it]) => it.h)) + gap * (items.length - 1) };
+  };
+  const putItems = (pg, pu, c, top, why, over) => {
+    let y = top;
+    for (const [b, it] of pu.items) {
+      const p = { id: b.id, blk: b, item: it, page: lay.pages.length - 1, col: c, span: pu.span, x: c * (colw + gut), y, w: pu.w, h: it.h, scale: has(st.shrink, b.id) ? st.shrink[b.id] : 1.0, grow: st.grow, why, oversize: over };
+      pg.pl.push(p); lay.placed.set(b.id, p); y += it.h + gap;
+    }
+  };
+  const done = new Set();
+  // Before a block spanning several columns closes off the area above it, pull later narrower blocks forward
+  // into any gaps left beside/under shorter columns (without moving the wide block down).
+  const backfill = (pg, ui, c, span, top) => {
+    for (let guard = 0; guard < 64; guard++) {
+      let found = null;
+      for (let vj = ui + 1; vj < units.length && !found; vj++) {
+        if (done.has(vj)) continue;
+        const v = units[vj], vf = v[0], vl = vf.layout || {};
+        if (vf.type === "pageBreak" || vl.break === "before" || vl.break === "after" || vf.id === prep.toc_id) break;
+        if (tail.includes(v) || vl.region === "side" || (vf.type === "answerKey" && prep.key_own)) continue;
+        const pv = prepUnit(v); if (!pv || pv.span > span) continue;
+        let bt = null, bc = -1;
+        for (let cc = c; cc <= c + span - pv.span; cc++) { const t = Math.max(...pg.y.slice(cc, cc + pv.span)); if (t + pv.h + gap <= top + 0.5 && (bt === null || t < bt)) { bt = t; bc = cc; } }
+        if (bt !== null) found = [vj, pv, bc, bt];
+      }
+      if (!found) return;
+      const [vj, pv, cc, t] = found; done.add(vj);
+      putItems(pg, pv, cc, t, "backfilled into gap beside a wider block", false);
+      for (let k = cc; k < cc + pv.span; k++) pg.y[k] = Math.min(H, t + pv.h + gap);
+    }
+  };
+  for (let ui = 0; ui < units.length; ui++) {
+    if (done.has(ui)) continue;
+    const u = units[ui], first = u[0], fl = Object.assign({}, first.layout || {});
     if (!has(fl, "span") && WIDE_DEFAULT.has(first.type)) fl.span = "full";
     if (first.type === "answerKey" && prep.key_own) fl.break = "before";
     if (first.id === prep.toc_id && prep.contents_own) fl.break = "after";
     if (first.type === "pageBreak") { force = true; continue; }
-    const eff = (bb) => { const l = Object.assign({}, bb.layout || {}); if (!has(l, "span") && WIDE_DEFAULT.has(bb.type)) l.span = "full"; return l; };
-    const span = Math.max(...u.map((bb) => spanOf(eff(bb), N, g.orig_cols))), w = span * colw + (span - 1) * gut;
-    let items = u.map((b) => [b, prep.item(b, w, st.density, (has(st.shrink, b.id) ? st.shrink[b.id] : 1.0) * st.grow)]).filter(([, it]) => it.h > 0);
-    if (!items.length) continue;
-    const h = sum(items.map(([, it]) => it.h)) + gap * (items.length - 1);
+    const pu = prepUnit(u); if (!pu) continue;
+    const { span, h } = pu;
     let pg = lay.pages[lay.pages.length - 1];
     if ((force || fl.break === "before") && pg.y.some((v) => v)) { newPage(); pg = lay.pages[lay.pages.length - 1]; }
     force = fl.break === "after";
@@ -217,11 +251,8 @@ function runLayout(prep, st) {
       c = fl.region === "side" ? N - span : 0; top = 0.0; over = true; why = "oversize: taller than page body (" + (h / MM).toFixed(1) + "mm > " + (H / MM).toFixed(1) + "mm)";
       lay.oversize.push(first.id); if ((fl.fit || "shrink") === "error") lay.errors.push(first.id);
     }
-    let y = top;
-    for (const [b, it] of items) {
-      const p = { id: b.id, blk: b, item: it, page: lay.pages.length - 1, col: c, span, x: c * (colw + gut), y, w, h: it.h, scale: has(st.shrink, b.id) ? st.shrink[b.id] : 1.0, grow: st.grow, why, oversize: over };
-      pg.pl.push(p); lay.placed.set(b.id, p); y += it.h + gap;
-    }
+    if (!over && span > 1 && !fl.break) backfill(pg, ui, c, span, top);
+    putItems(pg, pu, c, top, why, over);
     const end = !over ? Math.min(H, top + h + gap) : H;
     for (let k = c; k < c + span; k++) pg.y[k] = end;
   }

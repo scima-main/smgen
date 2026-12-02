@@ -7,7 +7,8 @@
   "browser": "smgen.min.js",
   "license": "MIT",
   "scripts": {
-    "build": "node build/build.mjs"
+    "build": "node build/build.mjs",
+    "build:all": "bash build/build-all.sh"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

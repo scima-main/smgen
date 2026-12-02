@@ -264,32 +264,70 @@ function b_graph(ctx, b, w) {
   const its = nodes.map((n) => nodeItem(ctx, n, w * 0.46)), lay = (b.layout || {}).mode || "layered", rd = b.rankdir || "TB", n = nodes.length;
   const es = edges.filter((e) => has(idx, e.from) && has(idx, e.to)).map((e) => [idx[e.from], idx[e.to], e]);
   let H, coords = {}; const pos = {};
+  const via = new Map();
   if (lay === "layered") {
     const rank = new Array(n).fill(0);
     for (let k = 0; k < n; k++) for (const [a, c] of es) if (a !== c && rank[c] < rank[a] + 1 && rank[a] + 1 < n) rank[c] = rank[a] + 1;
-    const layers = {}; for (let i = 0; i < n; i++) (layers[rank[i]] = layers[rank[i]] || []).push(i);
-    const sortedR = () => Object.keys(layers).map(Number).sort((p, q) => p - q);
-    for (let k = 0; k < 3; k++) {
-      for (const r of sortedR().slice(1)) {
-        const bary = (i) => { const ps = es.filter(([a, c]) => c === i && has(pos, a)); return ps.length ? sum(ps.map(([a]) => pos[a][0])) / ps.length : 0; };
-        layers[r] = sortedBy(layers[r], (i) => [bary(i), i]);
-        layers[r].forEach((i, kk) => { pos[i] = [kk, r]; });
-      }
-      (layers[0] || []).forEach((i, kk) => { pos[i] = [kk, 0]; });
+    const nl = Math.max(...rank) + 1, TB = rd === "TB", gx = ctx.sp(2.0), gy = Math.max(ctx.sp(5.0), 18.0), vs = Math.max(ctx.sp(1.0), 6.0);
+    // layers, with virtual nodes so edges that skip ranks are routed through the gaps instead of across other nodes
+    let layers = Array.from({ length: nl }, () => []); const lrank = rank.slice(), chains = []; let nv = n;
+    for (let i = 0; i < n; i++) layers[rank[i]].push(i);
+    const links = [], up = [], dn = [];
+    es.forEach(([a, c]) => {
+      if (a === c || rank[c] <= rank[a]) { chains.push(null); return; }
+      const path = [a]; for (let r = rank[a] + 1; r < rank[c]; r++) { const d = nv++; lrank[d] = r; layers[r].push(d); path.push(d); }
+      path.push(c); chains.push(path); for (let j = 0; j + 1 < path.length; j++) links.push([path[j], path[j + 1]]);
+    });
+    for (let i = 0; i < nv; i++) { up.push([]); dn.push([]); }
+    for (const [u, v] of links) { dn[u].push(v); up[v].push(u); }
+    const pos = new Array(nv), setPos = () => layers.forEach((L) => L.forEach((i, k) => { pos[i] = k; }));
+    const crossings = () => {
+      let cnt = 0;
+      for (let r = 0; r < nl - 1; r++) { const ls = links.filter(([u]) => lrank[u] === r); for (let x = 0; x < ls.length; x++) for (let y = x + 1; y < ls.length; y++) if ((pos[ls[x][0]] - pos[ls[y][0]]) * (pos[ls[x][1]] - pos[ls[y][1]]) < 0) cnt++; }
+      return cnt;
+    };
+    const sweep = (r, nbr) => {
+      const bar = (i) => (nbr[i].length ? sum(nbr[i].map((j) => pos[j])) / nbr[i].length : pos[i]);
+      layers[r] = sortedBy(layers[r], (i) => [bar(i), pos[i]]); layers[r].forEach((i, k) => { pos[i] = k; });
+    };
+    setPos(); let best = layers.map((l) => l.slice()), bc = crossings();
+    for (let it = 0; it < 12 && bc > 0; it++) {
+      for (let r = 1; r < nl; r++) sweep(r, up);
+      let c1 = crossings(); if (c1 < bc) { bc = c1; best = layers.map((l) => l.slice()); }
+      for (let r = nl - 2; r >= 0; r--) sweep(r, dn);
+      c1 = crossings(); if (c1 < bc) { bc = c1; best = layers.map((l) => l.slice()); }
     }
-    for (const r of sortedR()) layers[r].forEach((i, kk) => { pos[i] = [kk, r]; });
-    const nl = Math.max(...sortedR()) + 1, wid = maxOf(Object.values(layers).map((v) => v.length)), gx = ctx.sp(2.0), gy = Math.max(ctx.sp(5.0), 18.0);
-    if (rd === "TB") {
-      const cellw = (w - gx * (wid - 1)) / wid, rh = {}; for (const r of sortedR()) rh[r] = maxOf(layers[r].map((i) => its[i][1]));
-      const ys = {}; let y = 0; for (const r of sortedR()) { ys[r] = y; y += rh[r] + gy; } H = y - gy;
-      for (let i = 0; i < n; i++) coords[i] = [(pos[i][0] + 0.5 + (wid - layers[pos[i][1]].length) / 2) * (cellw + gx) - gx / 2, ys[pos[i][1]] + rh[pos[i][1]] / 2];
+    layers = best; setPos();
+    // sizes along the layer axis (depth) and across it (breadth)
+    const bsz = [], dsz = [];
+    for (let i = 0; i < nv; i++) { if (i < n) { bsz.push(TB ? its[i][0] : its[i][1]); dsz.push(TB ? its[i][1] : its[i][0]); } else { bsz.push(vs); dsz.push(TB ? vs : 0); } }
+    const gb = TB ? gx : gy, bc_ = new Array(nv).fill(0);
+    for (const L of layers) { const tot = sum(L.map((i) => bsz[i])) + gb * (L.length - 1); let t = -tot / 2; for (const i of L) { bc_[i] = t + bsz[i] / 2; t += bsz[i] + gb; } }
+    const relax = (r, nbr) => {
+      const L = layers[r], want = L.map((i) => (nbr[i].length ? sum(nbr[i].map((j) => bc_[j])) / nbr[i].length : bc_[i])), ys = [];
+      L.forEach((i, k) => { let t = want[k]; if (k) t = Math.max(t, ys[k - 1] + bsz[L[k - 1]] / 2 + gb + bsz[i] / 2); ys.push(t); });
+      const shift = sum(L.map((_, k) => want[k] - ys[k])) / L.length; L.forEach((i, k) => { bc_[i] = ys[k] + shift; });
+    };
+    for (let it = 0; it < 6; it++) { for (let r = 1; r < nl; r++) relax(r, up); for (let r = nl - 2; r >= 0; r--) relax(r, dn); }
+    const lo = Math.min(...bc_.map((v, i) => v - bsz[i] / 2)), hi = Math.max(...bc_.map((v, i) => v + bsz[i] / 2));
+    for (let i = 0; i < nv; i++) bc_[i] -= lo;
+    const pt = new Array(nv), E = hi - lo;
+    if (TB) {
+      const rh = layers.map((L) => maxOf(L.map((i) => dsz[i]).concat([0]))), ys = []; let y = 0; for (let r = 0; r < nl; r++) { ys.push(y); y += rh[r] + gy; } H = y - gy;
+      // spread across the full width
+      let iL = 0, iR = 0; for (let i = 1; i < nv; i++) { if (bc_[i] < bc_[iL]) iL = i; if (bc_[i] > bc_[iR]) iR = i; }
+      const cL = bc_[iL], cR = bc_[iR], hl = bsz[iL] / 2, hr = bsz[iR] / 2, span = w - hl - hr;
+      for (let i = 0; i < nv; i++) pt[i] = [cR - cL > 1e-6 && span > 0 ? hl + ((bc_[i] - cL) * span) / (cR - cL) : w / 2, ys[lrank[i]] + rh[lrank[i]] / 2];
     } else {
-      const cw = {}; for (const r of sortedR()) cw[r] = maxOf(layers[r].map((i) => its[i][0]));
-      const tot = sum(Object.values(cw)) + gx * (nl - 1), sc = Math.min(1, w / tot), xs = {}; let x = 0;
-      for (const r of sortedR()) { xs[r] = x; x += cw[r] * sc + gx * sc; }
-      const hh = maxOf(sortedR().map((r) => sum(layers[r].map((i) => its[i][1])) + gy * (layers[r].length - 1))); H = hh;
-      for (const r of sortedR()) { const colH = sum(layers[r].map((i) => its[i][1])) + gy * (layers[r].length - 1); let yy = (hh - colH) / 2; for (const i of layers[r]) { coords[i] = [xs[r] + (cw[r] * sc) / 2, yy + its[i][1] / 2]; yy += its[i][1] + gy; } }
+      H = E;
+      const cw = layers.map((L) => maxOf(L.map((i) => dsz[i]).concat([0]))), gmin = new Array(Math.max(0, nl - 1)).fill(gx);
+      es.forEach(([a, c, e], k) => { if (e.label && chains[k] && chains[k].length === 2) gmin[rank[a]] = Math.max(gmin[rank[a]], sw(T.fallback(e.label), ctx.f_body, ctx.size(-1.5)) + ctx.sp(2.5)); });
+      const tot = sum(cw) + sum(gmin), extra = nl > 1 && tot < w ? Math.min((w - tot) / (nl - 1), 8 * gx) : 0, used = tot + extra * (nl - 1), sc = Math.min(1, w / tot), xs = []; let x = tot < w ? (w - used) / 2 : 0;
+      for (let r = 0; r < nl; r++) { xs.push(x); x += cw[r] * sc + ((gmin[r] || 0) + extra) * sc; }
+      for (let i = 0; i < nv; i++) pt[i] = [xs[lrank[i]] + (cw[lrank[i]] * sc) / 2, bc_[i]];
     }
+    for (let i = 0; i < n; i++) coords[i] = pt[i];
+    chains.forEach((ch, k) => { if (ch && ch.length > 2) via.set(k, ch.slice(1, -1).map((d) => pt[d])); });
   } else {
     H = b.height ? parseLen(b.height, { em: ctx.body }) : Math.min(w * 0.8, 90 * MM);
     if (lay === "radial") for (let i = 0; i < n; i++) coords[i] = [w / 2 + (w / 2 - its[i][0] / 2) * Math.cos((2 * Math.PI * i) / n - Math.PI / 2) * (n > 1 ? 1 : 0), H / 2 + (H / 2 - its[i][1] / 2) * Math.sin((2 * Math.PI * i) / n - Math.PI / 2) * (n > 1 ? 1 : 0)];
@@ -308,15 +346,19 @@ function b_graph(ctx, b, w) {
     }
   }
   const draw = (pen) => {
-    for (const [a, c, e] of es) {
-      const [x1, y1] = coords[a], [x2, y2] = coords[c]; if (a === c) continue;
-      const p1 = clipNode(x1, y1, its[a][0] / 2, its[a][1] / 2, its[a][3], x2, y2, 0.8), p2 = clipNode(x2, y2, its[c][0] / 2, its[c][1] / 2, its[c][3], x1, y1, 1.2);
-      pen.arrow(p1[0], p1[1], p2[0], p2[1], "ink", 1.1, 6.5, { dashed: [3, 2], dotted: [1, 2] }[e.kind] || null);
+    es.forEach(([a, c, e], k) => {
+      const [x1, y1] = coords[a], [x2, y2] = coords[c]; if (a === c) return;
+      const mid = via.get(k) || [], nx_ = mid.length ? mid[0] : [x2, y2], pv = mid.length ? mid[mid.length - 1] : [x1, y1];
+      const p1 = clipNode(x1, y1, its[a][0] / 2, its[a][1] / 2, its[a][3], nx_[0], nx_[1], 0.8), p2 = clipNode(x2, y2, its[c][0] / 2, its[c][1] / 2, its[c][3], pv[0], pv[1], 1.2);
+      const seq = [p1, ...mid, p2], dash = { dashed: [3, 2], dotted: [1, 2] }[e.kind] || null;
+      for (let j = 0; j < seq.length - 2; j++) pen.line(seq[j][0], seq[j][1], seq[j + 1][0], seq[j + 1][1], "ink", 1.1, dash);
+      pen.arrow(seq[seq.length - 2][0], seq[seq.length - 2][1], p2[0], p2[1], "ink", 1.1, 6.5, dash);
       if (e.label) {
-        const mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2, fs = ctx.size(-1.5), ln = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1, nx = -(p2[1] - p1[1]) / ln, ny = (p2[0] - p1[0]) / ln, side = nx >= 0 ? 1 : -1, tw = sw(T.fallback(e.label), ctx.f_body, fs);
+        let sj = 0, sl = -1; for (let j = 0; j < seq.length - 1; j++) { const l = Math.hypot(seq[j + 1][0] - seq[j][0], seq[j + 1][1] - seq[j][1]); if (l > sl) { sl = l; sj = j; } }
+        const q1 = seq[sj], q2 = seq[sj + 1], mx = (q1[0] + q2[0]) / 2, my = (q1[1] + q2[1]) / 2, fs = ctx.size(-1.5), ln = Math.hypot(q2[0] - q1[0], q2[1] - q1[1]) || 1, nx = -(q2[1] - q1[1]) / ln, ny = (q2[0] - q1[0]) / ln, side = nx >= 0 ? 1 : -1, tw = sw(T.fallback(e.label), ctx.f_body, fs);
         pen.text(mx + side * nx * (tw / 2 + 3), my + side * ny * (fs * 0.6 + 2) + fs * 0.3, T.fallback(e.label), ctx.f_bold, fs, "muted", "c");
       }
-    }
+    });
     its.forEach(([nw, nh, t2, shape, nd], i) => {
       const [x, y] = coords[i], tc = toneC(ctx, nd.tone || "accent");
       if (shape === "decision") pen.poly([[x, y - nh / 2], [x + nw / 2, y], [x, y + nh / 2], [x - nw / 2, y]], { fill: tc + ".soft", stroke: tc, sw: 1.0 });

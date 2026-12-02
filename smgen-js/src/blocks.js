@@ -55,10 +55,16 @@ export class Ctx extends T.TextEnv {
   m(text) { return T.toMarkup(text, this.th, this, this.f_mono); }
   para(text, w, { size = null, bold = false, italic = false, color = "ink", align = "left", raw = false, leading = null, left = 0, first = 0, font = null } = {}) {
     if (color === "paper" && this.th.ink_saver) color = "ink";
-    const sz = typeof size === "number" && size > 0 ? size : this.size(size);
+    let sz = typeof size === "number" && size > 0 ? size : this.size(size);
     let mk = raw ? text : this.m(text);
     try {
       const fn = bold ? this.f_bold : (font || this.f_body), avail = Math.max(w, 8);
+      // A single word that only just overflows the line is better shrunk a little than split mid-word.
+      const widest = Math.max(0, ...splitWs(mk.replace(/<[^>]+>|&\w+;/g, "")).map((wd) => sw(wd, fn, sz)));
+      if (widest > avail + 0.5 && widest <= (avail + 0.5) * 1.3) {
+        const fit = sz * ((avail - 0.5) / widest) * 0.99;
+        if (fit >= Math.max(this.minfont, sz * 0.75)) sz = fit;
+      }
       if (splitWs(mk.replace(/<[^>]+>|&\w+;/g, "")).some((wd) => sw(wd, fn, sz) > avail + 0.5)) this.prep.wb.add(wbKey(this.bid, this.density, this.scale));
     } catch (e) { /* ignore */ }
     if (bold) mk = "<b>" + mk + "</b>";
