@@ -20,7 +20,7 @@ function exitFor(diags, thr = "error") {
 }
 const variantsOf = (o) => { let v = []; for (const x of [].concat(o.variants || o.variant || [])) v = v.concat(String(x).split(",").filter((y) => y)); if (o.inkSaver && !v.includes("ink-saver")) v.push("ink-saver"); return v; };
 function makeOpts(o = {}) {
-  const c = o.contents; return new Opts({ variants: variantsOf(o), answers: o.answers || null, density: o.density || "auto", pages: o.pages || null, draft: !!o.draft, boxes: o.boxes === undefined ? null : o.boxes, fill: o.fill === undefined ? null : o.fill,
+  const c = o.contents; return new Opts({ variants: variantsOf(o), answers: o.answers || null, density: o.density || "auto", pages: o.pages || null, draft: !!o.draft, boxes: o.boxes === undefined ? null : o.boxes, fill: o.fill === undefined ? null : o.fill, polish: o.polish === undefined ? null : o.polish,
     columns: o.columns === undefined || o.columns === null ? null : o.columns === "auto" ? "auto" : parseInt(o.columns, 10), key_page: o.keyPage === undefined ? null : o.keyPage,
     contents: c === undefined || c === null ? null : c === "on" || c === true ? true : c === "off" || c === false ? false : c, seed: o.seed || 0, profile: o.profile || "default" });
 }

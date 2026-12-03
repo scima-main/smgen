@@ -140,7 +140,7 @@ export function autofix(project) {
   const normLen = (v) => { const m = /^\s*(-?\d*\.?\d+)\s*(MM|mm|Mm|cm|CM|pt|PT|em|EM|in|IN|%|fr|FR)\s*$/.exec(v); return m && m[0] !== m[1] + m[2].toLowerCase() ? m[1] + m[2].toLowerCase() : v; };
   const rec = (v, path) => {
     if (isObj(v)) for (const k of Object.keys(v)) {
-      if (isStr(v[k]) && ["margins", "gutter", "minFont", "height", "width", "minHeight", "indent", "size", "strokeWidth", "answerSpace"].includes(k) && isLen(v[k])) { const nv = normLen(v[k]); if (nv !== v[k]) { v[k] = nv; applied.push({ fix: "unit", path: path + "/" + k, value: nv }); } }
+      if (isStr(v[k]) && ["margins", "gutter", "gap", "boxPadding", "minFont", "height", "width", "minHeight", "indent", "size", "strokeWidth", "answerSpace"].includes(k) && isLen(v[k])) { const nv = normLen(v[k]); if (nv !== v[k]) { v[k] = nv; applied.push({ fix: "unit", path: path + "/" + k, value: nv }); } }
       rec(v[k], path + "/" + k);
     } else if (Array.isArray(v)) v.forEach((x, i) => rec(x, path + "/" + i));
   };

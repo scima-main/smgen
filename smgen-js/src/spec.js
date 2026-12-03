@@ -90,14 +90,14 @@ export const TYPE_CAP = {}; for (const [c, ts] of Object.entries(CAPS)) for (con
 export const INSTALLED = Object.keys(CAPS);
 
 const hf = OO(LEN, L(LEN));
-const PAGE = O({ size: STR, orientation: E("portrait", "landscape"), margins: hf, columns: OO(INTR(1, 6), E("auto")), gutter: LEN, header: O({ left: STR, center: STR, right: STR }), footer: O({ left: STR, center: STR, right: STR }), regions: ANY, baseline: LEN, boxes: OO(BOOL, E("thin", "none")),
+const PAGE = O({ size: STR, orientation: E("portrait", "landscape"), margins: hf, columns: OO(INTR(1, 6), E("auto")), gutter: LEN, gap: LEN, boxPadding: LEN, header: O({ left: STR, center: STR, right: STR }), footer: O({ left: STR, center: STR, right: STR }), regions: ANY, baseline: LEN, boxes: OO(BOOL, E("thin", "none")),
   contents: OO(BOOL, E("auto"), O({ mode: E("always", "auto"), checklist: BOOL, depth: INTR(1, 4), minPages: INT, title: STR, ownPage: BOOL, cols: INTR(1, 4) })) });
 const THEME_BODY = { palette: ANY, type: ANY, space: ANY, rules: ANY, density: E("comfortable", "compact", "dense"), print: ANY };
 const THEME = O(Object.assign({}, THEME_BODY, { preset: STR, overrides: O(THEME_BODY) }));
 const DOC = O({ smgen: STR, $schema: STR, requires: L(STR),
   meta: O({ title: STR, subject: STR, level: STR, locale: STR, tags: L(STR), estimatedStudyMinutes: NUM, author: STR, description: STR, created: STR, sources: L(O({ id: STR, label: STR, pages: STR }, ["id"])) }),
   theme: THEME, page: PAGE,
-  fit: O({ targetPages: OO(INTR(1, 50), NULL), onOverflow: E("shrink", "drop", "continue", "error"), densityLadder: L(E("comfortable", "compact", "dense")), minFont: LEN, fill: BOOL, maxScale: NUM, columnOptions: L(INTR(1, 6)) }),
+  fit: O({ targetPages: OO(INTR(1, 50), NULL), onOverflow: E("shrink", "drop", "continue", "error"), densityLadder: L(E("comfortable", "compact", "dense")), minFont: LEN, fill: BOOL, polish: BOOL, autoSpan: BOOL, shuffleWindow: INTR(0, 8), maxScale: NUM, columnOptions: L(INTR(1, 6)) }),
   answers: O({ policy: E("inline", "key", "hidden", "margin", "rotate180"), keyPage: E("flow", "own"), keyPlacement: E("last-page", "inline", "after-section") }),
   variants: O({ audience: L(STR), color: L(STR) }, [], true),
   defs: O({ components: ANY, styles: ANY, datasets: ANY, glossary: ANY }), blocks: L(BLK) }, ["smgen", "blocks"]);

@@ -12,12 +12,16 @@ import { has, isObj, isStr, sum, pyRound, escapeRe, minBy, sortedBy, cmpKey, dee
 
 export const PAGES = { a4: [595.2756, 841.8898], a5: [419.5276, 595.2756], a3: [841.8898, 1190.5512], letter: [612.0, 792.0], legal: [612.0, 1008.0], b5: [498.9, 708.7] };
 const BUILTIN_VARIANTS = { audience: ["student", "teacher"], color: ["color", "mono"], paper: ["a4", "letter"], theme: ["dyslexia", "ink-saver"] };
+// Default spacing (multiples of the theme unit): between blocks, and inside a framed block. `page.gap` / `page.boxPadding` override them.
+const GAP_UNITS = 1.5, BOX_PAD_UNITS = 0.75;
+// Text-like blocks whose height falls as they get wider: polish may choose their width (1..N-1 columns) when the author gave no `layout.span`.
+const AUTO_SPAN = new Set(["paragraph", "bullets", "numbered", "callout", "steps", "terms", "kv", "qa", "quote", "checklist", "proscons", "comparison", "cheatTable", "objectives", "outline"]);
 const WIDE_DEFAULT = new Set(["answerKey", "glossary", "index", "toc"]);
 const NOBOX = new Set(["heading", "divider", "spacer", "pageBreak", "caption", "footnote", "_sources", "callout", "summaryBox", "objectives", "card", "formulaCard", "workedExample", "glossary", "answerKey", "frame", "flashcards", "tileGrid", "mnemonic", "ladder", "comparison", "cheatTable", "kv", "tracker", "code", "canvas", "toc", "proscons", "matching"]);
 
 export class Opts {
   constructor(kw = {}) {
-    Object.assign(this, { variants: [], answers: null, density: "auto", pages: null, draft: false, seed: 0, boxes: null, fill: null, columns: null, contents: null, key_page: null, profile: "default", backend: "native" }, kw);
+    Object.assign(this, { variants: [], answers: null, density: "auto", pages: null, draft: false, seed: 0, boxes: null, fill: null, polish: null, columns: null, contents: null, key_page: null, profile: "default", backend: "native" }, kw);
   }
 }
 
@@ -32,7 +36,7 @@ export function parsePage(doc, variants, colsOverride = null) {
   const mv = mg.map((x) => parseLen(x, { dflt: 34 })); let t, r, b, l;
   if (mv.length === 1) [t, r, b, l] = [mv[0], mv[0], mv[0], mv[0]]; else if (mv.length === 2) [t, r, b, l] = [mv[0], mv[1], mv[0], mv[1]]; else if (mv.length === 3) [t, r, b, l] = [mv[0], mv[1], mv[2], mv[1]]; else [t, r, b, l] = mv.slice(0, 4);
   const cfg = has(pg, "columns") ? pg.columns : 1, base = cfg === "auto" ? 3 : parseInt(cfg, 10);
-  return { W, H, top: t, right: r, bottom: b, left: l, cols: Number.isInteger(colsOverride) ? colsOverride : base, orig_cols: base, gutter: parseLen(has(pg, "gutter") ? pg.gutter : "4mm", { dflt: 11 }), header: pg.header || null, footer: pg.footer || null };
+  return { W, H, top: t, right: r, bottom: b, left: l, cols: Number.isInteger(colsOverride) ? colsOverride : base, orig_cols: base, gutter: parseLen(has(pg, "gutter") ? pg.gutter : "5mm", { dflt: 14 }), gap: has(pg, "gap") ? parseLen(pg.gap, { dflt: null }) : null, pad: has(pg, "boxPadding") ? parseLen(pg.boxPadding, { dflt: null }) : null, header: pg.header || null, footer: pg.footer || null };
 }
 
 function* strGen(v) { if (isStr(v)) yield v; else if (Array.isArray(v)) for (const x of v) yield* strGen(x); else if (isObj(v)) for (const [k, x] of Object.entries(v)) if (!["children", "style", "layout", "when"].includes(k)) yield* strGen(x); }
@@ -71,6 +75,9 @@ export class Prep {
     for (const b of this.flow) if (!has(this.byid, b.id)) this.byid[b.id] = b;
     this.title = (d.meta || {}).title || "SMgen sheet";
     this.fill = this.opts.fill !== null && this.opts.fill !== undefined ? this.opts.fill : !!(d.fit || {}).fill;
+    this.polish = this.opts.polish !== null && this.opts.polish !== undefined ? !!this.opts.polish : (d.fit || {}).polish !== false;
+    this.shuffle_window = has(d.fit || {}, "shuffleWindow") ? d.fit.shuffleWindow : 3;
+    this.auto_span = (d.fit || {}).autoSpan !== false;
     const pb = has(d.page || {}, "boxes") ? d.page.boxes : true;
     this.boxes = this.opts.boxes !== null && this.opts.boxes !== undefined ? this.opts.boxes : !(pb === false || pb === "none");
   }
@@ -155,7 +162,7 @@ export class Prep {
     if (!this.cache.has(k)) {
       const ctx = this.ctx_for(density, scale), lb = (b.layout || {}).box, framed = lb !== undefined && lb !== null ? lb : this.boxes && !NOBOX.has(b.type);
       if (framed) {
-        const bp = ctx.sp(0.5), inner = buildBlock(ctx, b, w - 2 * bp);
+        const gp = this.geom.pad, bp = gp !== null && gp !== undefined ? Math.max(0, gp) * ctx.dens.space * (0.55 + 0.45 * ctx.scale) : ctx.sp(BOX_PAD_UNITS), inner = buildBlock(ctx, b, w - 2 * bp);
         if (inner.h <= 0) this.cache.set(k, inner);
         else { const h = inner.h + 2 * bp; this.cache.set(k, new Item(h, (pen) => { pen.rect(0, 0, w, h, { stroke: "muted.mid", sw: this.theme.hair * 1.4, r: this.theme.radius * 0.5 }); inner.draw(pen.sub(bp, bp)); }, w, inner.bm)); }
       } else this.cache.set(k, buildBlock(ctx, b, w));
@@ -166,8 +173,8 @@ export class Prep {
 
 // ------------------------------------------------------------------ layout
 class LState {
-  constructor(density = "comfortable") { this.density = density; this.shrink = {}; this.dropped = new Set(); this.grow = 1.0; this.gapmul = 1.0; }
-  copy() { const s = new LState(this.density); s.shrink = Object.assign({}, this.shrink); s.dropped = new Set(this.dropped); s.grow = this.grow; s.gapmul = this.gapmul; return s; }
+  constructor(density = "comfortable") { this.density = density; this.shrink = {}; this.dropped = new Set(); this.grow = 1.0; this.gapmul = 1.0; this.polish = false; }
+  copy() { const s = new LState(this.density); s.shrink = Object.assign({}, this.shrink); s.dropped = new Set(this.dropped); s.grow = this.grow; s.gapmul = this.gapmul; s.polish = this.polish; return s; }
 }
 class Layout {
   constructor() { this.pages = []; this.placed = new Map(); this.oversize = []; this.errors = []; }
@@ -181,82 +188,227 @@ function spanOf(lay, N, orig = null) {
   let v = parseInt(s, 10); if (orig && orig !== N) v = pyRound((v * N) / orig);
   return Math.max(1, Math.min(v, N));
 }
+// Second pass: "settle" a placed page, then lock it.
+// The greedy pass leaves ragged column bottoms and tops that miss each other by a few points. Here every rigid group of
+// placements (a keep-with-next unit moves as one) is treated as a cell in a per-column stack; multi-column cells are
+// anchors that never move. Within the slack each stack has before the next anchor (or the page's content bottom):
+//   1. snap: a cell whose top is a little above a neighbouring column's top is pushed down onto that line; both cells are locked
+//   2. justify: leftover slack is spread evenly over the gaps between locks (capped), so column bottoms end flush
+// Blocks only ever move down, never past the slack they already had, so page count and fit never change.
+// A page that fails the overlap/bounds check is restored. Every placement is marked locked afterwards.
+function settleLayout(lay, N, gap, tol, cap) {
+  const stats = { snapped: 0, stretched: 0, snapPt: 0, stretchPt: 0, residPt: 0, reverted: 0, stagger: 0 };
+  for (const pg of lay.pages) {
+    if (!pg.pl.length) continue;
+    if (pg.pl.some((p) => p.oversize)) { for (const p of pg.pl) p.locked = true; continue; }
+    const cm = new Map();
+    for (const p of pg.pl) {
+      const k = p.grp || p; let c = cm.get(k);
+      if (!c) { c = { c0: p.col, span: p.span, ps: [], y: p.y, b: p.y + p.h, off: 0, lock: false, seq: cm.size, iv: null, idx: 0 }; cm.set(k, c); }
+      c.ps.push(p); c.y = Math.min(c.y, p.y); c.b = Math.max(c.b, p.y + p.h);
+    }
+    const cells = [...cm.values()], extent = Math.max(...cells.map((c) => c.b));
+    const stacks = Array.from({ length: N }, () => []);
+    for (const c of cells) for (let k = c.c0; k < c.c0 + c.span && k < N; k++) stacks[k].push(c);
+    const ivs = [];
+    for (const s of stacks) {
+      s.sort((a, b) => a.y - b.y || a.seq - b.seq);
+      let run = [];
+      const close = (next) => {
+        if (!run.length) return;
+        const U = next ? next.y - gap : extent, last = run[run.length - 1], iv = { cells: run, S: Math.max(0, U - last.b) };
+        if (iv.S < 0.05) iv.S = 0;
+        run.forEach((c, i) => { c.iv = iv; c.idx = i; }); ivs.push(iv); run = [];
+      };
+      for (const c of s) { if (c.span > 1) close(c); else run.push(c); }
+      close(null);
+    }
+    // 1. snap near-miss tops, lowest cell first so the line it snaps to is already final
+    const top = (c) => c.y + c.off;
+    const singles = cells.filter((c) => c.span === 1 && c.iv).sort((a, b) => b.y - a.y || b.seq - a.seq);
+    for (const A of singles) {
+      let best = null;
+      for (const B of cells) {
+        if (B === A || (B.c0 <= A.c0 && A.c0 < B.c0 + B.span)) continue;
+        const d = top(B) - top(A);
+        if (d >= -1e-6 && d <= tol && (best === null || d < best.d)) best = { B, d };
+      }
+      if (!best) continue;
+      const { B, d } = best, iv = A.iv;
+      if (d <= 0.05) { A.lock = true; B.lock = true; continue; }
+      const need = A.off + d; let ok = need <= iv.S + 1e-6;
+      for (let j = A.idx + 1; j < iv.cells.length && ok; j++) if (iv.cells[j].off < need && iv.cells[j].lock) ok = false;
+      if (!ok) continue;
+      A.off = need; for (let j = A.idx + 1; j < iv.cells.length; j++) iv.cells[j].off = Math.max(iv.cells[j].off, need);
+      A.lock = true; B.lock = true; stats.snapped++; stats.snapPt += d;
+    }
+    // 2. spread what is left evenly between the locks, ending flush with the next anchor / the page's content bottom
+    for (const iv of ivs) {
+      const cs = iv.cells, m = cs.length, fx = [];
+      for (let i = 0; i < m; i++) if (i === 0 || cs[i].lock) fx.push(i);
+      for (let s = 0; s + 1 < fx.length; s++) { const a = fx[s], b = fx[s + 1]; for (let i = a + 1; i < b; i++) cs[i].off = cs[a].off + ((cs[b].off - cs[a].off) * (i - a)) / (b - a); }
+      const f = fx[fx.length - 1], n = m - 1 - f;
+      if (n > 0) {
+        const e = Math.max(0, Math.min((iv.S - cs[f].off) / n, (cap - 1) * gap));
+        for (let i = f + 1; i < m; i++) cs[i].off = cs[f].off + e * (i - f);
+      }
+      if (cs[m - 1].off - cs[0].off > 0.05) stats.stretched++;
+      stats.stretchPt += cs[m - 1].off - cs[0].off; stats.residPt += Math.max(0, iv.S - cs[m - 1].off);
+    }
+    // verify: no gap ends up smaller than it was placed (or than the nominal gap), nothing beyond the content bottom; otherwise put the page back exactly as placed
+    let bad = false;
+    for (const s of stacks) for (let i = 1; i < s.length && !bad; i++) if (s[i].y + s[i].off - (s[i - 1].b + s[i - 1].off) < Math.min(s[i].y - s[i - 1].b, gap) - 0.02) bad = true;
+    if (!bad && cells.some((c) => c.b + c.off > extent + 0.02)) bad = true;
+    if (bad) { stats.reverted++; for (const c of cells) c.off = 0; }
+    // clutter: blocks whose top lines up with nothing in another column (a brick-like stagger rather than a grid of rows)
+    for (const c of cells) if (c.y + c.off > 0.6 && !cells.some((d) => d !== c && (d.c0 >= c.c0 + c.span || c.c0 >= d.c0 + d.span) && Math.abs(d.y + d.off - (c.y + c.off)) < 0.6)) stats.stagger++;
+    for (const c of cells) for (const p of c.ps) { p.y += c.off; p.dy = c.off; p.locked = true; }
+  }
+  return stats;
+}
+
 function runLayout(prep, st) {
-  const g = prep.geom, N = g.cols, colw = g.colw, gut = g.gutter, H = g.bh, gap = prep.theme.unit_pt * 0.9 * DENSITY[st.density].space * st.gapmul;
+  const g = prep.geom, N = g.cols, colw = g.colw, gut = g.gutter, H = g.bh, gap = Math.max(0, g.gap !== null ? g.gap : prep.theme.unit_pt * GAP_UNITS) * DENSITY[st.density].space * st.gapmul;
   const blocks = prep.flow.filter((b) => !st.dropped.has(b.id)); let units = [], i = 0;
   while (i < blocks.length) { const grp = [blocks[i]]; while ((grp[grp.length - 1].layout || {}).keep === "with-next" && i + grp.length < blocks.length) grp.push(blocks[i + grp.length]); i += grp.length; units.push(grp); }
   const tail = units.filter((u) => (u[0].type === "answerKey" || u[0].type === "_sources") && (u[0].placement || "last-page") === "last-page");
   units = units.filter((u) => !tail.includes(u)).concat(tail);
-  const lay = new Layout(), newPage = () => lay.pages.push({ y: new Array(N).fill(0.0), pl: [] });
-  newPage(); let force = false;
   const eff = (bb) => { const l = Object.assign({}, bb.layout || {}); if (!has(l, "span") && WIDE_DEFAULT.has(bb.type)) l.span = "full"; return l; };
+  const memo = new Map(), spanSel = new Map();
+  const baseSpan = (u) => Math.max(...u.map((bb) => spanOf(eff(bb), N, g.orig_cols)));
   const prepUnit = (u) => {
-    const first = u[0], span = Math.max(...u.map((bb) => spanOf(eff(bb), N, g.orig_cols))), w = span * colw + (span - 1) * gut;
+    const span = spanSel.has(u) ? spanSel.get(u) : baseSpan(u); let m = memo.get(u); if (!m) memo.set(u, (m = new Map()));
+    if (m.has(span)) return m.get(span);
+    const first = u[0], w = span * colw + (span - 1) * gut;
     const items = u.map((b) => [b, prep.item(b, w, st.density, (has(st.shrink, b.id) ? st.shrink[b.id] : 1.0) * st.grow)]).filter(([, it]) => it.h > 0);
-    if (!items.length) return null;
-    return { first, span, w, items, h: sum(items.map(([, it]) => it.h)) + gap * (items.length - 1) };
+    const r = items.length ? { first, span, w, items, h: sum(items.map(([, it]) => it.h)) + gap * (items.length - 1) } : null;
+    m.set(span, r); return r;
   };
-  const putItems = (pg, pu, c, top, why, over) => {
-    let y = top;
-    for (const [b, it] of pu.items) {
-      const p = { id: b.id, blk: b, item: it, page: lay.pages.length - 1, col: c, span: pu.span, x: c * (colw + gut), y, w: pu.w, h: it.h, scale: has(st.shrink, b.id) ? st.shrink[b.id] : 1.0, grow: st.grow, why, oversize: over };
-      pg.pl.push(p); lay.placed.set(b.id, p); y += it.h + gap;
-    }
-  };
-  const done = new Set();
-  // Before a block spanning several columns closes off the area above it, pull later narrower blocks forward
-  // into any gaps left beside/under shorter columns (without moving the wide block down).
-  const backfill = (pg, ui, c, span, top) => {
-    for (let guard = 0; guard < 64; guard++) {
-      let found = null;
-      for (let vj = ui + 1; vj < units.length && !found; vj++) {
-        if (done.has(vj)) continue;
-        const v = units[vj], vf = v[0], vl = vf.layout || {};
-        if (vf.type === "pageBreak" || vl.break === "before" || vl.break === "after" || vf.id === prep.toc_id) break;
-        if (tail.includes(v) || vl.region === "side" || (vf.type === "answerKey" && prep.key_own)) continue;
-        const pv = prepUnit(v); if (!pv || pv.span > span) continue;
-        let bt = null, bc = -1;
-        for (let cc = c; cc <= c + span - pv.span; cc++) { const t = Math.max(...pg.y.slice(cc, cc + pv.span)); if (t + pv.h + gap <= top + 0.5 && (bt === null || t < bt)) { bt = t; bc = cc; } }
-        if (bt !== null) found = [vj, pv, bc, bt];
+  // First pass: greedy masonry placement of the units in the given order.
+  const place = (order) => {
+    const lay = new Layout(), newPage = () => lay.pages.push({ y: new Array(N).fill(0.0), pl: [] });
+    newPage(); let force = false;
+    const putItems = (pg, pu, c, top, why, over) => {
+      let y = top;
+      for (const [b, it] of pu.items) {
+        const p = { id: b.id, blk: b, item: it, grp: pu, page: lay.pages.length - 1, col: c, span: pu.span, x: c * (colw + gut), y, w: pu.w, h: it.h, scale: has(st.shrink, b.id) ? st.shrink[b.id] : 1.0, grow: st.grow, why, oversize: over };
+        pg.pl.push(p); lay.placed.set(b.id, p); y += it.h + gap;
       }
-      if (!found) return;
-      const [vj, pv, cc, t] = found; done.add(vj);
-      putItems(pg, pv, cc, t, "backfilled into gap beside a wider block", false);
-      for (let k = cc; k < cc + pv.span; k++) pg.y[k] = Math.min(H, t + pv.h + gap);
+    };
+    const done = new Set();
+    // Before a block spanning several columns closes off the area above it, pull later narrower blocks forward
+    // into any gaps left beside/under shorter columns (without moving the wide block down).
+    const backfill = (pg, ui, c, span, top) => {
+      for (let guard = 0; guard < 64; guard++) {
+        let found = null;
+        for (let vj = ui + 1; vj < order.length && !found; vj++) {
+          if (done.has(vj)) continue;
+          const v = order[vj], vf = v[0], vl = vf.layout || {};
+          if (vf.type === "pageBreak" || vl.break === "before" || vl.break === "after" || vf.id === prep.toc_id) break;
+          if (tail.includes(v) || vl.region === "side" || (vf.type === "answerKey" && prep.key_own)) continue;
+          const pv = prepUnit(v); if (!pv || pv.span > span) continue;
+          let bt = null, bc = -1;
+          for (let cc = c; cc <= c + span - pv.span; cc++) { const t = Math.max(...pg.y.slice(cc, cc + pv.span)); if (t + pv.h + gap <= top + 0.5 && (bt === null || t < bt)) { bt = t; bc = cc; } }
+          if (bt !== null) found = [vj, pv, bc, bt];
+        }
+        if (!found) return;
+        const [vj, pv, cc, t] = found; done.add(vj);
+        putItems(pg, pv, cc, t, "backfilled into gap beside a wider block", false);
+        for (let k = cc; k < cc + pv.span; k++) pg.y[k] = Math.min(H, t + pv.h + gap);
+      }
+    };
+    for (let ui = 0; ui < order.length; ui++) {
+      if (done.has(ui)) continue;
+      const u = order[ui], first = u[0], fl = Object.assign({}, first.layout || {});
+      if (!has(fl, "span") && WIDE_DEFAULT.has(first.type)) fl.span = "full";
+      if (first.type === "answerKey" && prep.key_own) fl.break = "before";
+      if (first.id === prep.toc_id && prep.contents_own) fl.break = "after";
+      if (first.type === "pageBreak") { force = true; continue; }
+      const pu = prepUnit(u); if (!pu) continue;
+      const { span, h } = pu;
+      let pg = lay.pages[lay.pages.length - 1];
+      if ((force || fl.break === "before") && pg.y.some((v) => v)) { newPage(); pg = lay.pages[lay.pages.length - 1]; }
+      force = fl.break === "after";
+      let why = null, cands = [];
+      for (let attempt = 0; attempt < 2; attempt++) {
+        cands = [];
+        for (let c = 0; c <= N - span; c++) { if (fl.region === "side" && c + span !== N) continue; const top = Math.max(...pg.y.slice(c, c + span)); if (top + h <= H + 0.5) cands.push([top, c]); }
+        if (cands.length) break;
+        if (!pg.y.some((v) => v)) break;
+        newPage(); pg = lay.pages[lay.pages.length - 1]; why = "new page: no column span fit remaining space";
+      }
+      let top, c, over;
+      if (cands.length) { [top, c] = minBy(cands, (x) => x); why = why || "lowest feasible top among " + cands.length + " candidate column start(s)"; over = false; }
+      else {
+        c = fl.region === "side" ? N - span : 0; top = 0.0; over = true; why = "oversize: taller than page body (" + (h / MM).toFixed(1) + "mm > " + (H / MM).toFixed(1) + "mm)";
+        lay.oversize.push(first.id); if ((fl.fit || "shrink") === "error") lay.errors.push(first.id);
+      }
+      if (!over && span > 1 && !fl.break) backfill(pg, ui, c, span, top);
+      putItems(pg, pu, c, top, why, over);
+      const end = !over ? Math.min(H, top + h + gap) : H;
+      for (let k = c; k < c + span; k++) pg.y[k] = end;
     }
+    if (lay.pages.length && !lay.pages[lay.pages.length - 1].pl.length && lay.pages.length > 1) lay.pages.pop();
+    return lay;
   };
-  for (let ui = 0; ui < units.length; ui++) {
-    if (done.has(ui)) continue;
-    const u = units[ui], first = u[0], fl = Object.assign({}, first.layout || {});
-    if (!has(fl, "span") && WIDE_DEFAULT.has(first.type)) fl.span = "full";
-    if (first.type === "answerKey" && prep.key_own) fl.break = "before";
-    if (first.id === prep.toc_id && prep.contents_own) fl.break = "after";
-    if (first.type === "pageBreak") { force = true; continue; }
-    const pu = prepUnit(u); if (!pu) continue;
-    const { span, h } = pu;
-    let pg = lay.pages[lay.pages.length - 1];
-    if ((force || fl.break === "before") && pg.y.some((v) => v)) { newPage(); pg = lay.pages[lay.pages.length - 1]; }
-    force = fl.break === "after";
-    let why = null, cands = [];
-    for (let attempt = 0; attempt < 2; attempt++) {
-      cands = [];
-      for (let c = 0; c <= N - span; c++) { if (fl.region === "side" && c + span !== N) continue; const top = Math.max(...pg.y.slice(c, c + span)); if (top + h <= H + 0.5) cands.push([top, c]); }
-      if (cands.length) break;
-      if (!pg.y.some((v) => v)) break;
-      newPage(); pg = lay.pages[lay.pages.length - 1]; why = "new page: no column span fit remaining space";
+  let lay;
+  if (!st.polish) lay = place(units);
+  else {
+    // Polish: (a) shuffle blocks slightly, then (b) settle and lock the result.
+    // Blocks may move at most `win` places from where the author put them, never across full-width blocks, page/column breaks,
+    // the contents, side regions or the answer key, and a heading travels with the block after it. Each candidate order is placed
+    // and settled, and scored on [oversize, pages, unevenness]; the search starts from the author's order and only accepts
+    // strictly better layouts, so it can never cost a page.
+    const win = prep.shuffle_window, tol = Math.min(gap, prep.theme.unit_pt * 1.2), cap = 2.0;
+    const fixedU = (u) => { const f = u[0], l = f.layout || {}, pu = prepUnit(u); return f.type === "pageBreak" || l.break === "before" || l.break === "after" || f.id === prep.toc_id || tail.includes(u) || l.region === "side" || l.region === "banner" || f.type === "answerKey" || f.type === "_sources" || (pu ? pu.span : spanOf(eff(f), N, g.orig_cols)) >= N; };
+    const slots = []; let seg = null, open = false;
+    for (const u of units) {
+      if (fixedU(u)) { slots.push({ fixed: u }); seg = null; open = false; continue; }
+      if (!seg) { seg = { chains: [], order: [] }; slots.push({ seg }); open = false; }
+      if (open) seg.chains[seg.chains.length - 1].units.push(u); else seg.chains.push({ units: [u], i0: seg.chains.length });
+      open = u[0].type === "heading";
     }
-    let top, c, over;
-    if (cands.length) { [top, c] = minBy(cands, (x) => x); why = why || "lowest feasible top among " + cands.length + " candidate column start(s)"; over = false; }
-    else {
-      c = fl.region === "side" ? N - span : 0; top = 0.0; over = true; why = "oversize: taller than page body (" + (h / MM).toFixed(1) + "mm > " + (H / MM).toFixed(1) + "mm)";
-      lay.oversize.push(first.id); if ((fl.fit || "shrink") === "error") lay.errors.push(first.id);
+    const segs = slots.filter((s) => s.seg).map((s) => s.seg); segs.forEach((s) => { s.order = s.chains.slice(); });
+    const flat = () => slots.flatMap((s) => (s.fixed ? [s.fixed] : s.seg.order.flatMap((c) => c.units)));
+    const disp = () => sum(segs.map((s) => sum(s.order.map((c, k) => Math.abs(k - c.i0)))));
+    // Shape: text-like blocks without an authored span may be tall (1 column) or wide (2..N-1), so groups of blocks can tile a neat rectangle.
+    const autoU = [], cand = [];
+    if (prep.auto_span && N >= 3) { for (let k = 1; k < N; k++) cand.push(k); for (const s of segs) for (const c of s.chains) for (const u of c.units) if (u.length === 1 && !has(u[0].layout || {}, "span") && AUTO_SPAN.has(u[0].type)) autoU.push(u); }
+    const nShaped = () => autoU.filter((u) => spanSel.has(u) && spanSel.get(u) !== baseSpan(u)).length;
+    const evalNow = () => {
+      const l = place(flat()), s = settleLayout(l, N, gap, tol, cap);
+      return { l, s, key: [l.oversize.length + l.errors.length, l.npages, pyRound(s.residPt + 0.3 * s.stretchPt + 0.5 * s.snapPt + 0.4 * gap * s.stagger + 0.75 * gap * (disp() + nShaped()), 1)] };
+    };
+    let cur = evalNow(), budget = 900;
+    for (let sweep = 0; sweep < 10 && budget > 0; sweep++) {
+      let move = null, bestEv = cur;
+      for (const s of segs) {
+        const n = s.order.length;
+        for (let a = 0; a < n && budget > 0 && win > 0; a++) for (let b = Math.max(0, a - win); b <= Math.min(n - 1, a + win) && budget > 0; b++) {
+          if (a === b) continue;
+          const trial = s.order.slice(), [mv] = trial.splice(a, 1); trial.splice(b, 0, mv);
+          if (trial.some((c, k) => Math.abs(k - c.i0) > win)) continue;
+          budget--; const keep = s.order; s.order = trial; const ev = evalNow(); s.order = keep;
+          if (cmpKey(ev.key, bestEv.key) < 0) { bestEv = ev; move = { s, trial }; }
+        }
+      }
+      for (const u of autoU) {
+        const was = spanSel.has(u) ? spanSel.get(u) : baseSpan(u);
+        for (const k of cand) {
+          if (k === was || budget <= 0) continue;
+          budget--; spanSel.set(u, k); const ev = evalNow();
+          if (cmpKey(ev.key, bestEv.key) < 0) { bestEv = ev; move = { u, k }; }
+        }
+        spanSel.set(u, was);
+      }
+      if (!move) break;
+      if (move.s) move.s.order = move.trial; else spanSel.set(move.u, move.k);
+      cur = bestEv;
     }
-    if (!over && span > 1 && !fl.break) backfill(pg, ui, c, span, top);
-    putItems(pg, pu, c, top, why, over);
-    const end = !over ? Math.min(H, top + h + gap) : H;
-    for (let k = c; k < c + span; k++) pg.y[k] = end;
+    // the winning layout was placed with the winning spans, but later candidates may have overwritten spanSel entries: replay it
+    cur = evalNow();
+    lay = cur.l; lay.polish = Object.assign({ moved: sum(segs.map((s) => s.order.filter((c, k) => k !== c.i0).length)), evaluated: 900 - budget, shaped: nShaped() }, cur.s);
   }
-  if (lay.pages.length && !lay.pages[lay.pages.length - 1].pl.length && lay.pages.length > 1) lay.pages.pop();
   lay.pages.forEach((pg, pi) => { for (const p of pg.pl) prep.page_of.set(p.id, pi + 1); });
   return lay;
 }
@@ -306,11 +458,14 @@ export function fitDocument(prep, target = null, strict = false) {
     }
   }
   if (prep.fill && !bad(lay) && !rep.applied.some((a) => a.strategy === "shrink" || a.strategy === "drop")) [lay] = fillPages(prep, st, lay, target || lay.npages, rep, has(fit, "maxScale") ? fit.maxScale : 1.8);
+  // Polish once, on the layout the fit loop settled on (never costs a page: the search starts from this very layout).
+  if (prep.polish) { st.polish = true; lay = layoutStable(prep, st); }
   const finalBad = bad(lay);
   rep.ok = !finalBad; rep.actualPages = lay.npages; rep.columns = prep.geom.cols; rep.contents = !!prep.toc_id;
   if (prep.columns_tried) rep.columnsTried = prep.columns_tried;
   let u = 0; for (let i = 0; i < lay.npages; i++) u += lay.page_used(i);
   rep.used = pyRound(u / Math.max(1, lay.npages * prep.geom.bh), 3); rep.density = st.density;
+  if (lay.polish) rep.polish = { moved: lay.polish.moved, shaped: lay.polish.shaped, snapped: lay.polish.snapped, stretched: lay.polish.stretched, stretchMm: pyRound(lay.polish.stretchPt / MM, 1), unevenMm: pyRound(lay.polish.residPt / MM, 1), reverted: lay.polish.reverted };
   if (target && lay.npages > target) { rep.overflow = []; for (let i = target; i < lay.npages; i++) rep.overflow.push({ page: i + 1, region: "main", excessMm: pyRound(lay.page_used(i) / MM, 1) }); }
   for (const bid of lay.oversize) rep.overflow.push({ page: lay.placed.get(bid).page + 1, region: "main", block: bid, excessMm: pyRound((lay.placed.get(bid).h - prep.geom.bh) / MM, 1) });
   for (const [bid, p] of lay.placed) {
