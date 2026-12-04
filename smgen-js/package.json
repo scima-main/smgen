@@ -9,7 +9,8 @@
   "scripts": {
     "build": "node build/build.mjs",
     "build:all": "bash build/build-all.sh",
-    "test:polish": "node test/polish.mjs"
+    "test:polish": "node test/polish.mjs",
+    "test:appearance": "node test/appearance.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

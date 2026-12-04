@@ -34,6 +34,20 @@ No server, no reportlab, no network: everything (layout, fit loop, fonts, PDF wr
 `validate` / `lint(input, {profile, coverage})` → `{ok, diagnostics}` (each with JSON-pointer `path` and often a `fix` patch) ·
 `fix` (safe autofixes) · `patch(input, ops)` (RFC 6902, `#blockid/...` paths) · `format` · `newDocument(preset)` · `schema()` · `guide(tokens)` · `capabilities()` · `exportDoc(input, "md"|"html"|"ir")` · `pack(doc, assets)` / `unpack(bytes)` · `renderAllVariants` · `coverage` · `hash` · `parse` (lenient JSON) · `registerFont` · browser helpers `mount`, `toBlob`, `toUrl`, `download`.
 
+### Theme sync and render overrides
+User-level preferences layered over a document **without touching it** (the authored doc, its `docSha256` and the default output are unchanged when nothing is set).
+```js
+SMgen.render(doc, { themeSync: true });                          // match the user's SCIMA Learning theme
+SMgen.render(doc, { themeSync: { paper: "white" } });            // theme accents on a white page (print-friendly)
+SMgen.render(doc, { overrides: { page: { boxPadding: "3mm", gap: "4mm", margins: "8mm" }, fit: { polish: false, fill: false } } });
+SMgen.render(doc, SMgen.appearance.toRenderOptions(SMgen.appearance.loadSettings()));   // from persisted settings
+```
+**`themeSync`** (`true` | `{paper: "theme"|"white", theme, storage}`) maps SCIMA's `bg/text/muted/blue/pink/borderColor` onto the palette (`paper/ink/muted/accent/mark/rule`; `ok/warn/danger` keep SMgen's hues). Every token the linter checks is kept ≥ 4.5:1 against the page, so sync never introduces `W_CONTRAST`. The theme is found in this order: `themeSync.theme` → the live `--bg/--text/--blue` CSS variables on `<html>` (so an active SCIMA theme *schedule* is already resolved) → the host's `resolveScheduledTheme()` over `mf_state` → `mf_state.settings.theme`. Reading `mf_state` only works on the SCIMA origin; elsewhere pass `themeSync.theme`. Mono, ink-saver and dyslexia variants and the `mono-laser`/`ink-saver`/`high-contrast`/`exam-booklet`/`dyslexia` presets are never recoloured. A dark page adds an `I_DARK_PAPER` info diagnostic (ink cost); QR codes get a light tile on dark pages so they still scan.
+
+**`overrides`** — `page.{margins, gutter, gap, boxPadding, columns, boxes}`, `fit.{polish, fill, autoSpan, shuffleWindow}`, `density`. Invalid values are dropped and listed in `report.appearance.overrides.dropped` (never silently clamped). Precedence: explicit per-call options > `overrides` > `themeSync` > the document. Larger padding can push a sheet past its page target, so check `report.fit.ok` / use `draft`. Measured on the 3-page 3-column reference sheet: `fill` ≈ 70% of render time, `polish` ≈ 25%, `columns:"auto"` ≈ 4× — `PERF_PRESETS.fast` (no fill, no polish) renders ≈ 10× faster with the same page count.
+
+`SMgen.appearance` also exposes `scimaPalette`, `readScimaTheme`, `normalizeOverrides`, `defaultSettings/normalizeSettings/loadSettings/saveSettings` (localStorage key `smgen_settings`), and `toRenderOptions`. `demo.html` has a ⚙ Settings panel for all of it. `report.appearance` records what was applied. `npm run test:appearance` runs the checks.
+
 ### Layout polish
 After the fit loop has chosen density, shrink and fill, a second pass tidies the layout (`fit.polish`, default `true`; `render(doc, { polish: false })` turns it off per call):
 0. **Shape** (`fit.autoSpan`, default `true`): text-like blocks (paragraph, bullets, callout, steps, kv, tables, …) with no `layout.span` of your own may be made wider (2…columns-1) when that lets neighbouring blocks tile into a flush rectangle. Any `layout.span` you write is kept.

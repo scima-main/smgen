@@ -3,7 +3,7 @@ import * as pdf from "./pdf.js";
 import * as T from "./text.js";
 import { parseLen, MM, SmgenError } from "./core.js";
 import { Item, Para, Pen, vstack, grid, table, resolveCols } from "./gfx.js";
-import { DENSITY } from "./theme.js";
+import { DENSITY, lum, hexToRgb } from "./theme.js";
 import { matchingOrder, lk } from "./expand.js";
 import { loadImage } from "./image.js";
 import { qrEncode } from "./qr.js";
@@ -587,7 +587,10 @@ export function b_qr(ctx, b, w) {
   const size = parseLen(b.size || "18mm", { em: ctx.body, dflt: 18 * MM }), lab = ctx.text(b.label || b.url, w - size - ctx.sp(0.8), { size: -0.5, color: "muted" }), h = Math.max(size, lab.h);
   const q = qrEncode(b.url), total = q.size + 8, mod = size / total;
   const draw = (pen) => {
-    const c = pen.c; c.saveState(); c.setFillColor([0, 0, 0]); const p = c.beginPath();
+    const c = pen.c; c.saveState();
+    // A QR code needs dark modules on a light quiet zone: on a dark page (themed paper) give it a light tile.
+    if (lum(hexToRgb(ctx.prep.theme.hex("paper"))) < 0.4) { c.setFillColor([1, 1, 1]); c.rect(pen.x, pen.y - size, size, size, 0, 1); }
+    c.setFillColor([0, 0, 0]); const p = c.beginPath();
     for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.get(x, y)) p.rect(pen.x + (4 + x) * mod, pen.y - (4 + y + 1) * mod, mod, mod);
     c.drawPath(p, 0, 1); c.restoreState();
     lab.draw(pen.sub(size + ctx.sp(0.8), 0));

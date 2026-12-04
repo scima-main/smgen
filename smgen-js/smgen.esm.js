@@ -815,6 +815,8 @@ var PAGE = O({
   margins: hf,
   columns: OO(INTR(1, 6), E("auto")),
   gutter: LEN2,
+  gap: LEN2,
+  boxPadding: LEN2,
   header: O({ left: STR, center: STR, right: STR }),
   footer: O({ left: STR, center: STR, right: STR }),
   regions: ANY,
@@ -831,7 +833,7 @@ var DOC = O({
   meta: O({ title: STR, subject: STR, level: STR, locale: STR, tags: L(STR), estimatedStudyMinutes: NUM, author: STR, description: STR, created: STR, sources: L(O({ id: STR, label: STR, pages: STR }, ["id"])) }),
   theme: THEME,
   page: PAGE,
-  fit: O({ targetPages: OO(INTR(1, 50), NULL), onOverflow: E("shrink", "drop", "continue", "error"), densityLadder: L(E("comfortable", "compact", "dense")), minFont: LEN2, fill: BOOL, maxScale: NUM, columnOptions: L(INTR(1, 6)) }),
+  fit: O({ targetPages: OO(INTR(1, 50), NULL), onOverflow: E("shrink", "drop", "continue", "error"), densityLadder: L(E("comfortable", "compact", "dense")), minFont: LEN2, fill: BOOL, polish: BOOL, autoSpan: BOOL, shuffleWindow: INTR(0, 8), maxScale: NUM, columnOptions: L(INTR(1, 6)) }),
   answers: O({ policy: E("inline", "key", "hidden", "margin", "rotate180"), keyPage: E("flow", "own"), keyPlacement: E("last-page", "inline", "after-section") }),
   variants: O({ audience: L(STR), color: L(STR) }, [], true),
   defs: O({ components: ANY, styles: ANY, datasets: ANY, glossary: ANY }),
@@ -1841,7 +1843,7 @@ function autofix(project) {
   };
   const rec = (v, path) => {
     if (isObj(v)) for (const k of Object.keys(v)) {
-      if (isStr(v[k]) && ["margins", "gutter", "minFont", "height", "width", "minHeight", "indent", "size", "strokeWidth", "answerSpace"].includes(k) && isLen(v[k])) {
+      if (isStr(v[k]) && ["margins", "gutter", "gap", "boxPadding", "minFont", "height", "width", "minHeight", "indent", "size", "strokeWidth", "answerSpace"].includes(k) && isLen(v[k])) {
         const nv = normLen(v[k]);
         if (nv !== v[k]) {
           v[k] = nv;
@@ -3581,6 +3583,240 @@ var Canvas = class {
   }
 };
 
+// src/appearance.js
+var MIN_CONTRAST = 4.5;
+var DENSITIES = ["comfortable", "compact", "dense"];
+function normHex(v) {
+  if (!isStr(v)) return null;
+  let s = v.trim().replace(/^#/, "");
+  if (/^[0-9a-f]{3}$/i.test(s)) s = [...s].map((c) => c + c).join("");
+  return /^[0-9a-f]{6}$/i.test(s) ? "#" + s.toLowerCase() : null;
+}
+var ok6 = (h) => {
+  try {
+    return hexToRgb(h).every((x) => x >= 0 && x <= 1);
+  } catch (e) {
+    return false;
+  }
+};
+function scimaPalette(theme, opts = {}) {
+  if (!isObj(theme)) return null;
+  const t = {};
+  for (const k of ["bg", "surface", "text", "muted", "blue", "pink", "borderColor"]) {
+    const h = normHex(theme[k]);
+    if (h && ok6(h)) t[k] = h;
+  }
+  if (!Object.keys(t).length) return null;
+  const white = opts.paper === "white", adjusted = [], pal = {};
+  const paper = white ? "#ffffff" : t.bg || BASE_PAL.paper;
+  const fix2 = (key, want) => {
+    if (contrast(want, paper) >= MIN_CONTRAST) return want;
+    const c = darkenToContrast(want, paper, MIN_CONTRAST);
+    if (c.toLowerCase() !== want.toLowerCase()) adjusted.push(key);
+    return c;
+  };
+  pal.paper = paper;
+  pal.ink = white ? BASE_PAL.ink : fix2("ink", t.text || BASE_PAL.ink);
+  pal.muted = white ? BASE_PAL.muted : fix2("muted", t.muted || BASE_PAL.muted);
+  pal.accent = fix2("accent", t.blue || BASE_PAL.accent);
+  for (const k of ["ok", "warn", "danger"]) pal[k] = fix2(k, BASE_PAL[k]);
+  let mark = BASE_PAL.mark;
+  if (t.pink) {
+    mark = t.pink;
+    for (let a = 0.7; a <= 1.0001; a += 0.05) {
+      mark = mix(t.pink, paper, Math.min(a, 1));
+      if (contrast(pal.ink, mark) >= MIN_CONTRAST) break;
+    }
+  }
+  pal.mark = mark;
+  pal.rule = white ? BASE_PAL.rule : t.borderColor || mix(pal.ink, paper, 0.78);
+  return { palette: pal, paper, dark: lum(hexToRgb(paper)) < 0.4, adjusted };
+}
+function readScimaTheme(opts = {}) {
+  if (isObj(opts.theme)) return { theme: opts.theme, source: "explicit" };
+  try {
+    if (typeof document !== "undefined" && typeof getComputedStyle === "function") {
+      const cs = getComputedStyle(document.documentElement), v = (n) => normHex(cs.getPropertyValue("--" + n));
+      const th = { bg: v("bg"), text: v("text"), blue: v("blue"), pink: v("pink"), muted: v("muted"), surface: v("surface"), borderColor: v("border") };
+      if (th.bg && th.text && th.blue) return { theme: th, source: "css-vars" };
+    }
+  } catch (e) {
+  }
+  try {
+    const st = opts.storage || (typeof localStorage !== "undefined" ? localStorage : null);
+    const raw = st && st.getItem("mf_state");
+    if (!raw) return null;
+    const s = (JSON.parse(raw) || {}).settings;
+    if (!isObj(s) || !isObj(s.theme)) return null;
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (s.themeSchedule && s.themeSchedule.enabled) {
+      if (typeof g.resolveScheduledTheme === "function") {
+        const r = g.resolveScheduledTheme(s.themeSchedule, s.customPresets || []);
+        if (r) return { theme: r, source: "schedule" };
+      } else return { theme: s.theme, source: "storage", scheduleIgnored: true };
+    }
+    return { theme: s.theme, source: "storage" };
+  } catch (e) {
+    return null;
+  }
+}
+function resolveThemeSync(spec) {
+  if (!spec) return null;
+  const o = isObj(spec) ? spec : {}, paper = o.paper === "white" ? "white" : "theme";
+  const found = readScimaTheme(o);
+  if (!found) return { applied: false, reason: "no SCIMA theme found (needs the SCIMA origin, its live theme, or opts.themeSync.theme)" };
+  const m = scimaPalette(found.theme, { paper });
+  if (!m) return { applied: false, reason: "SCIMA theme has no usable colours", source: found.source };
+  const r = { applied: true, source: found.source, paperMode: paper, palette: m.palette, dark: m.dark, adjusted: m.adjusted };
+  if (found.scheduleIgnored) r.scheduleIgnored = true;
+  return r;
+}
+var LEN3 = /^\s*(\d+(?:\.\d+)?)\s*(mm|cm|pt|in)?\s*$/i;
+var toMm = (s) => {
+  const m = LEN3.exec(String(s));
+  if (!m) return null;
+  const x = parseFloat(m[1]), u = (m[2] || "mm").toLowerCase();
+  return u === "mm" ? x : u === "cm" ? x * 10 : u === "in" ? x * 25.4 : x * 25.4 / 72;
+};
+var num = (v) => typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+var LEN_RANGE = { gutter: [0, 20], gap: [0, 15], boxPadding: [0, 10] };
+function normalizeOverrides(raw) {
+  const clean = {}, dropped = [], bad = (path, value, why) => dropped.push({ path, value, why });
+  if (!isObj(raw)) return { clean, dropped };
+  const put = (grp, k, v) => {
+    (clean[grp] = clean[grp] || {})[k] = v;
+  };
+  const pg = isObj(raw.page) ? raw.page : {}, ft = isObj(raw.fit) ? raw.fit : {};
+  if (has(pg, "margins") && pg.margins !== null && pg.margins !== void 0) {
+    const parts = (Array.isArray(pg.margins) ? pg.margins : String(pg.margins).trim().split(/\s+/)).map((x) => String(x));
+    const mm = parts.map(toMm);
+    if (parts.length < 1 || parts.length > 4 || mm.some((x) => x === null || x < 0 || x > 40)) bad("page.margins", pg.margins, "1-4 lengths, each 0-40mm");
+    else put("page", "margins", parts.map((x) => LEN3.test(x) && !/[a-z]/i.test(x) ? x + "mm" : x).join(" "));
+  }
+  for (const [k, [lo, hi]] of Object.entries(LEN_RANGE)) {
+    if (!has(pg, k) || pg[k] === null || pg[k] === void 0) continue;
+    const mm = toMm(pg[k]);
+    if (mm === null || mm < lo || mm > hi) bad("page." + k, pg[k], "length " + lo + "-" + hi + "mm");
+    else put("page", k, LEN3.test(String(pg[k])) && !/[a-z]/i.test(String(pg[k])) ? pg[k] + "mm" : String(pg[k]));
+  }
+  if (has(pg, "columns") && pg.columns !== null && pg.columns !== void 0) {
+    const n = pg.columns === "auto" ? "auto" : num(pg.columns);
+    if (n === "auto" || Number.isInteger(n) && n >= 1 && n <= 6) put("page", "columns", n);
+    else bad("page.columns", pg.columns, '1-6 or "auto"');
+  }
+  if (has(pg, "boxes") && pg.boxes !== null && pg.boxes !== void 0) {
+    if (typeof pg.boxes === "boolean") put("page", "boxes", pg.boxes);
+    else bad("page.boxes", pg.boxes, "boolean");
+  }
+  for (const k of ["polish", "fill", "autoSpan"]) if (has(ft, k) && ft[k] !== null && ft[k] !== void 0) {
+    if (typeof ft[k] === "boolean") put("fit", k, ft[k]);
+    else bad("fit." + k, ft[k], "boolean");
+  }
+  if (has(ft, "shuffleWindow") && ft.shuffleWindow !== null && ft.shuffleWindow !== void 0) {
+    const n = num(ft.shuffleWindow);
+    if (Number.isInteger(n) && n >= 0 && n <= 8) put("fit", "shuffleWindow", n);
+    else bad("fit.shuffleWindow", ft.shuffleWindow, "integer 0-8");
+  }
+  if (has(raw, "density") && raw.density !== null && raw.density !== void 0) {
+    if (DENSITIES.includes(raw.density)) clean.density = raw.density;
+    else bad("density", raw.density, "one of " + DENSITIES.join("/"));
+  }
+  return { clean, dropped };
+}
+var PROTECTED_VARIANTS = ["mono", "ink-saver", "dyslexia"];
+var PROTECTED_PRESETS = ["mono-laser", "ink-saver", "high-contrast", "exam-booklet", "dyslexia"];
+function syncBlockedBy(d, opts) {
+  const v = (opts.variants || []).find((x) => PROTECTED_VARIANTS.includes(x));
+  if (v) return "'" + v + "'";
+  const p = d.theme && d.theme.preset;
+  return PROTECTED_PRESETS.includes(p) && has(PRESETS, p) ? "'" + p + "'" : null;
+}
+function applyAppearance(d, opts) {
+  const rep = {};
+  let sync = resolveThemeSync(opts.theme_sync);
+  const guard = syncBlockedBy(d, opts);
+  if (sync && sync.applied && guard) sync = { applied: false, reason: guard + " output keeps its own colours" };
+  if (sync) {
+    rep.themeSync = Object.assign({}, sync);
+    if (sync.applied) {
+      d.theme = d.theme || {};
+      d.theme.overrides = d.theme.overrides || {};
+      d.theme.overrides.palette = Object.assign({}, d.theme.overrides.palette, sync.palette);
+    }
+  }
+  if (opts.overrides) {
+    const { clean, dropped } = normalizeOverrides(opts.overrides);
+    for (const grp of ["page", "fit"]) if (clean[grp]) d[grp] = Object.assign({}, d[grp], clean[grp]);
+    rep.overrides = { applied: clean, dropped };
+  }
+  return Object.keys(rep).length ? rep : null;
+}
+var SETTINGS_KEY = "smgen_settings";
+var PERF_PRESETS = {
+  default: {},
+  // Measured on a 3-page, 3-column study sheet: fill ~70% of render time, polish ~25%; same page count, nicer tiling lost.
+  fast: { fit: { fill: false, polish: false } },
+  fastest: { fit: { fill: false, polish: false, autoSpan: false, shuffleWindow: 0 }, page: { columns: 3 } }
+};
+function defaultSettings() {
+  return {
+    v: 1,
+    themeSync: { enabled: false, paper: "theme" },
+    overrides: { enabled: false, page: { margins: null, gutter: null, gap: null, boxPadding: null, columns: null, boxes: null }, density: null },
+    performance: { preset: "default", fill: null, polish: null, shuffleWindow: null, autoSpan: null }
+  };
+}
+function normalizeSettings(raw) {
+  const d = defaultSettings();
+  if (!isObj(raw)) return d;
+  if (isObj(raw.themeSync)) {
+    d.themeSync.enabled = raw.themeSync.enabled === true;
+    d.themeSync.paper = raw.themeSync.paper === "white" ? "white" : "theme";
+  }
+  if (isObj(raw.overrides)) {
+    d.overrides.enabled = raw.overrides.enabled === true;
+    const { clean } = normalizeOverrides({ page: raw.overrides.page, density: raw.overrides.density });
+    for (const k of Object.keys(d.overrides.page)) if (clean.page && has(clean.page, k)) d.overrides.page[k] = clean.page[k];
+    if (clean.density) d.overrides.density = clean.density;
+  }
+  if (isObj(raw.performance)) {
+    const p = raw.performance;
+    d.performance.preset = has(PERF_PRESETS, p.preset) ? p.preset : "default";
+    const { clean } = normalizeOverrides({ fit: { fill: p.fill, polish: p.polish, shuffleWindow: p.shuffleWindow, autoSpan: p.autoSpan } });
+    for (const k of Object.keys(clean.fit || {})) d.performance[k] = clean.fit[k];
+  }
+  return d;
+}
+function toRenderOptions(settings) {
+  const s = normalizeSettings(settings), out = {};
+  if (s.themeSync.enabled) out.themeSync = { paper: s.themeSync.paper };
+  const base = PERF_PRESETS[s.performance.preset] || {}, ov = { page: Object.assign({}, base.page), fit: Object.assign({}, base.fit) };
+  for (const k of ["fill", "polish", "shuffleWindow", "autoSpan"]) if (s.performance[k] !== null) ov.fit[k] = s.performance[k];
+  if (s.overrides.enabled) {
+    for (const [k, v] of Object.entries(s.overrides.page)) if (v !== null) ov.page[k] = v;
+    if (s.overrides.density) ov.density = s.overrides.density;
+  }
+  const n = normalizeOverrides(ov).clean;
+  if (Object.keys(n).length) out.overrides = n;
+  return out;
+}
+function loadSettings(storage) {
+  try {
+    const st = storage || localStorage;
+    return normalizeSettings(JSON.parse(st.getItem(SETTINGS_KEY) || "null"));
+  } catch (e) {
+    return defaultSettings();
+  }
+}
+function saveSettings(settings, storage) {
+  try {
+    (storage || localStorage).setItem(SETTINGS_KEY, JSON.stringify(normalizeSettings(settings)));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 // src/gfx.js
 var norm = (s) => s.toLowerCase().replace(/[\s_\-]/g, "");
 var BODY_FALLBACK = ["DejaVu Sans"];
@@ -4210,7 +4446,7 @@ function interp(v, scope) {
   }
   return v;
 }
-function num(x) {
+function num2(x) {
   if (x === null || x === void 0 || x === "") return x === "" ? x : x;
   const f = Number(x);
   return Number.isNaN(f) || typeof x === "object" ? x : typeof x === "string" && x.trim() === "" ? x : f;
@@ -4247,7 +4483,7 @@ function expandBlocks(blocks, project, depth = 0, prefix = "") {
         const desc = k.startsWith("-");
         k = k.replace(/^-+/, "");
         const key = (r) => {
-          const n = has(r, k) ? num(r[k]) : null;
+          const n = has(r, k) ? num2(r[k]) : null;
           return [n === null || n === void 0 ? "0none" : typeof n === "number" ? "1float" : "2str", n === null || n === void 0 ? 0 : n];
         };
         rows = sortedBy(rows, key, desc);
@@ -4906,10 +5142,10 @@ function headingSize(ctx, b, w, lvl) {
 }
 function b_heading(ctx, b, w) {
   const lvl = parseInt(has(b, "level") ? b.level : 2, 10), sz = headingSize(ctx, b, w, lvl), txt = b.text;
-  let num3 = b.number ? ctx.prep.hnum.get(b.id) : null;
-  if (isStr(b.number)) num3 = b.number;
+  let num4 = b.number ? ctx.prep.hnum.get(b.id) : null;
+  if (isStr(b.number)) num4 = b.number;
   let mk = ctx.m(txt);
-  if (num3) mk = num3 + "&nbsp;&nbsp;" + mk;
+  if (num4) mk = num4 + "&nbsp;&nbsp;" + mk;
   const parts = [];
   if (b.eyebrow) parts.push(ctx.text(String(b.eyebrow).toUpperCase(), w, { size: ctx.body * 0.78, bold: true, color: "muted" }));
   const p = ctx.para(mk, w, { size: parseFloat(sz), bold: true, color: lvl <= 2 ? "accent" : "ink", raw: true, leading: 1.12, font: ctx.f_bold });
@@ -4954,7 +5190,7 @@ function b_code(ctx, b, w) {
   return new Item(h, draw, w);
 }
 function b_formula(ctx, b, w) {
-  const mk = texToMarkup(b.math, null, ctx), num3 = ctx.prep.fnum.get(b.id), iw = w - (num3 ? ctx.sp(2.5) : 0);
+  const mk = texToMarkup(b.math, null, ctx), num4 = ctx.prep.fnum.get(b.id), iw = w - (num4 ? ctx.sp(2.5) : 0);
   const p = ctx.para(mk, iw, { size: ctx.size(1), align: "center", raw: true });
   const parts = [new Item(p.h, (pen) => p.draw(pen, 0, 0), iw)];
   if (b.where) parts.push(ctx.text(b.where.map((v) => "<b>" + esc(v.sym) + "</b> = " + ctx.m(v.meaning || "") + (v.unit ? " (" + esc(v.unit) + ")" : "")).join("; "), iw, { size: -1, color: "muted", raw: true, align: "center" }));
@@ -4963,7 +5199,7 @@ function b_formula(ctx, b, w) {
   const inner = vstack(parts, ctx.sp(0.3));
   const draw = (pen) => {
     inner.draw(pen);
-    if (num3) pen.text(w, ctx.asc(ctx.body) + 2, "(" + num3 + ")", ctx.f_body, ctx.body, "accent", "r");
+    if (num4) pen.text(w, ctx.asc(ctx.body) + 2, "(" + num4 + ")", ctx.f_body, ctx.body, "accent", "r");
   };
   return new Item(inner.h, draw, w);
 }
@@ -5274,10 +5510,10 @@ function b_formulaCard(ctx, b, w) {
   const inner = (iw) => {
     const parts = [];
     if (b.title) parts.push(labelItem(ctx, iw, b.title.toUpperCase(), "accent"));
-    const num3 = ctx.prep.fnum.get(b.id), p = ctx.para(texToMarkup(b.math, null, ctx), iw - (num3 ? ctx.sp(2.5) : 0), { size: ctx.size(1), align: "center", raw: true });
+    const num4 = ctx.prep.fnum.get(b.id), p = ctx.para(texToMarkup(b.math, null, ctx), iw - (num4 ? ctx.sp(2.5) : 0), { size: ctx.size(1), align: "center", raw: true });
     parts.push(new Item(p.h, (pen) => {
       p.draw(pen, 0, 0);
-      if (num3) pen.text(iw, ctx.asc(ctx.body) + 2, "(" + num3 + ")", ctx.f_body, ctx.body, "accent", "r");
+      if (num4) pen.text(iw, ctx.asc(ctx.body) + 2, "(" + num4 + ")", ctx.f_body, ctx.body, "accent", "r");
     }, iw));
     if (b.vars) parts.push(table(ctx, iw, b.vars.map((v) => ["<b>" + esc(v.sym) + "</b>", ctx.m(v.meaning || ""), esc(v.unit || "")]), { colspec: ["14%", "auto", "22%"], header: false, size: -0.5, zebra: true }));
     if (b.useWhen) parts.push(ctx.text("<b>Use when:</b> " + ctx.m(b.useWhen), iw, { raw: true, size: -0.5 }));
@@ -5509,6 +5745,10 @@ function b_qr(ctx, b, w) {
   const draw = (pen) => {
     const c = pen.c;
     c.saveState();
+    if (lum(hexToRgb(ctx.prep.theme.hex("paper"))) < 0.4) {
+      c.setFillColor([1, 1, 1]);
+      c.rect(pen.x, pen.y - size, size, size, 0, 1);
+    }
     c.setFillColor([0, 0, 0]);
     const p = c.beginPath();
     for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.get(x, y)) p.rect(pen.x + (4 + x) * mod, pen.y - (4 + y + 1) * mod, mod, mod);
@@ -5670,7 +5910,7 @@ function buildBlock(ctx, b, w) {
 var sw2 = stringWidth;
 var SERIES = ["accent", "warn", "ok", "danger", "muted"];
 var toneC2 = (ctx, tone) => ctx.th.tone(tone || "accent");
-function num2(v) {
+function num3(v) {
   if (typeof v === "number") return v;
   const m = /-?\d+(\.\d+)?/.exec(String(v).replace(/,/g, ""));
   return m ? parseFloat(m[0]) : null;
@@ -5678,7 +5918,7 @@ function num2(v) {
 function b_timeline(ctx, b, w) {
   const ev = b.events, lanes = b.lanes;
   if (lanes) {
-    const parts = [], vals = ev.map((e) => num2(e.at));
+    const parts = [], vals = ev.map((e) => num3(e.at));
     for (const ln2 of lanes) {
       const sub = Object.assign({}, b);
       sub.lanes = null;
@@ -5688,7 +5928,7 @@ function b_timeline(ctx, b, w) {
     }
     return vstack(parts, ctx.sp(0.3));
   }
-  return timelineOne(ctx, b, w, ev.map((e) => num2(e.at)));
+  return timelineOne(ctx, b, w, ev.map((e) => num3(e.at)));
 }
 function timelineOne(ctx, b, w) {
   const ev = b.events, n = ev.length, orient = b.orient || "h", scale = b.scale || "ordinal";
@@ -5713,7 +5953,7 @@ function timelineOne(ctx, b, w) {
     };
     return new Item(Math.max(0, y - gap), draw2, w);
   }
-  let vals = scale !== "ordinal" ? ev.map((e) => num2(e.at)) : [null];
+  let vals = scale !== "ordinal" ? ev.map((e) => num3(e.at)) : [null];
   const lin = scale !== "ordinal" && vals.every((v) => v !== null) && n > 1 && Math.max(...vals) > Math.min(...vals);
   if (lin && scale === "log") vals = vals.map((v) => Math.log10(Math.max(v, 1e-9)));
   const pad = ctx.sp(2);
@@ -5735,7 +5975,7 @@ function timelineOne(ctx, b, w) {
   const h = axisY + 6 + below + (bands.length ? ctx.sp(0.6) + ctx.body * 1.1 : 0);
   const draw = (pen) => {
     for (const bd of bands) {
-      const f = num2(bd.from), t = num2(bd.to);
+      const f = num3(bd.from), t = num3(bd.to);
       if (lin && f !== null && t !== null) {
         const f2 = scale === "log" ? Math.log10(Math.max(f, 1e-9)) : f, t2 = scale === "log" ? Math.log10(Math.max(t, 1e-9)) : t;
         const x0 = pad + (f2 - lo) / (hi - lo) * (w - 2 * pad), x1 = pad + (t2 - lo) / (hi - lo) * (w - 2 * pad), by = h - ctx.body * 1.1;
@@ -5870,7 +6110,7 @@ function seriesOf(ctx, b) {
   let d = b.data;
   if (b.dataRef) {
     const rows = ctx.project.dataset(b.dataRef), keys = rows.length ? Object.keys(rows[0]) : [];
-    d = { labels: rows.map((r) => r[keys[0]]), series: keys.slice(1).map((k) => ({ name: k, values: rows.map((r) => num2(r[k])) })) };
+    d = { labels: rows.map((r) => r[keys[0]]), series: keys.slice(1).map((k) => ({ name: k, values: rows.map((r) => num3(r[k])) })) };
   }
   if (Array.isArray(d)) {
     if (d.length && isObj(d[0])) d = { labels: d.map((x) => String(has(x, "label") ? x.label : has(x, "x") ? x.x : "")), series: [{ name: "", values: d.map((x) => has(x, "value") ? x.value : x.y) }] };
@@ -6572,11 +6812,14 @@ Object.assign(BUILDERS, { timeline: b_timeline, cycle: b_cycle, venn: b_venn, qu
 // src/engine.js
 var PAGES = { a4: [595.2756, 841.8898], a5: [419.5276, 595.2756], a3: [841.8898, 1190.5512], letter: [612, 792], legal: [612, 1008], b5: [498.9, 708.7] };
 var BUILTIN_VARIANTS = { audience: ["student", "teacher"], color: ["color", "mono"], paper: ["a4", "letter"], theme: ["dyslexia", "ink-saver"] };
+var GAP_UNITS = 1.5;
+var BOX_PAD_UNITS = 0.75;
+var AUTO_SPAN = /* @__PURE__ */ new Set(["paragraph", "bullets", "numbered", "callout", "steps", "terms", "kv", "qa", "quote", "checklist", "proscons", "comparison", "cheatTable", "objectives", "outline"]);
 var WIDE_DEFAULT = /* @__PURE__ */ new Set(["answerKey", "glossary", "index", "toc"]);
 var NOBOX = /* @__PURE__ */ new Set(["heading", "divider", "spacer", "pageBreak", "caption", "footnote", "_sources", "callout", "summaryBox", "objectives", "card", "formulaCard", "workedExample", "glossary", "answerKey", "frame", "flashcards", "tileGrid", "mnemonic", "ladder", "comparison", "cheatTable", "kv", "tracker", "code", "canvas", "toc", "proscons", "matching"]);
 var Opts = class {
   constructor(kw = {}) {
-    Object.assign(this, { variants: [], answers: null, density: "auto", pages: null, draft: false, seed: 0, boxes: null, fill: null, columns: null, contents: null, key_page: null, profile: "default", backend: "native" }, kw);
+    Object.assign(this, { variants: [], answers: null, density: "auto", pages: null, draft: false, seed: 0, boxes: null, fill: null, polish: null, columns: null, contents: null, key_page: null, profile: "default", backend: "native", theme_sync: null, overrides: null }, kw);
   }
 };
 function parsePage(doc, variants, colsOverride = null) {
@@ -6601,7 +6844,7 @@ function parsePage(doc, variants, colsOverride = null) {
   else if (mv.length === 3) [t, r, b, l] = [mv[0], mv[1], mv[2], mv[1]];
   else [t, r, b, l] = mv.slice(0, 4);
   const cfg = has(pg, "columns") ? pg.columns : 1, base = cfg === "auto" ? 3 : parseInt(cfg, 10);
-  return { W, H, top: t, right: r, bottom: b, left: l, cols: Number.isInteger(colsOverride) ? colsOverride : base, orig_cols: base, gutter: parseLen(has(pg, "gutter") ? pg.gutter : "4mm", { dflt: 11 }), header: pg.header || null, footer: pg.footer || null };
+  return { W, H, top: t, right: r, bottom: b, left: l, cols: Number.isInteger(colsOverride) ? colsOverride : base, orig_cols: base, gutter: parseLen(has(pg, "gutter") ? pg.gutter : "5mm", { dflt: 14 }), gap: has(pg, "gap") ? parseLen(pg.gap, { dflt: null }) : null, pad: has(pg, "boxPadding") ? parseLen(pg.boxPadding, { dflt: null }) : null, header: pg.header || null, footer: pg.footer || null };
 }
 function* strGen(v) {
   if (isStr(v)) yield v;
@@ -6626,6 +6869,7 @@ var Prep = class {
     const d = normalize(project.doc);
     assignIds(d);
     this.doc = d;
+    this.appearance = applyAppearance(d, this.opts);
     this.vars = this._variants(d);
     this.theme = new Theme(d.theme, { mono: this.vars_flat.includes("color:mono"), dyslexia: this.vars_flat.includes("theme:dyslexia"), project, ink_saver: this.vars_flat.includes("theme:ink-saver") });
     this.fonts = new FontBook();
@@ -6670,6 +6914,9 @@ var Prep = class {
     for (const b of this.flow) if (!has(this.byid, b.id)) this.byid[b.id] = b;
     this.title = (d.meta || {}).title || "SMgen sheet";
     this.fill = this.opts.fill !== null && this.opts.fill !== void 0 ? this.opts.fill : !!(d.fit || {}).fill;
+    this.polish = this.opts.polish !== null && this.opts.polish !== void 0 ? !!this.opts.polish : (d.fit || {}).polish !== false;
+    this.shuffle_window = has(d.fit || {}, "shuffleWindow") ? d.fit.shuffleWindow : 3;
+    this.auto_span = (d.fit || {}).autoSpan !== false;
     const pb = has(d.page || {}, "boxes") ? d.page.boxes : true;
     this.boxes = this.opts.boxes !== null && this.opts.boxes !== void 0 ? this.opts.boxes : !(pb === false || pb === "none");
   }
@@ -6809,7 +7056,7 @@ var Prep = class {
     if (!this.cache.has(k)) {
       const ctx = this.ctx_for(density, scale), lb = (b.layout || {}).box, framed = lb !== void 0 && lb !== null ? lb : this.boxes && !NOBOX.has(b.type);
       if (framed) {
-        const bp = ctx.sp(0.5), inner = buildBlock(ctx, b, w - 2 * bp);
+        const gp = this.geom.pad, bp = gp !== null && gp !== void 0 ? Math.max(0, gp) * ctx.dens.space * (0.55 + 0.45 * ctx.scale) : ctx.sp(BOX_PAD_UNITS), inner = buildBlock(ctx, b, w - 2 * bp);
         if (inner.h <= 0) this.cache.set(k, inner);
         else {
           const h = inner.h + 2 * bp;
@@ -6830,6 +7077,7 @@ var LState = class _LState {
     this.dropped = /* @__PURE__ */ new Set();
     this.grow = 1;
     this.gapmul = 1;
+    this.polish = false;
   }
   copy() {
     const s = new _LState(this.density);
@@ -6837,6 +7085,7 @@ var LState = class _LState {
     s.dropped = new Set(this.dropped);
     s.grow = this.grow;
     s.gapmul = this.gapmul;
+    s.polish = this.polish;
     return s;
   }
 };
@@ -6866,8 +7115,111 @@ function spanOf(lay, N, orig = null) {
   if (orig && orig !== N) v = pyRound(v * N / orig);
   return Math.max(1, Math.min(v, N));
 }
+function settleLayout(lay, N, gap, tol, cap) {
+  const stats = { snapped: 0, stretched: 0, snapPt: 0, stretchPt: 0, residPt: 0, reverted: 0, stagger: 0 };
+  for (const pg of lay.pages) {
+    if (!pg.pl.length) continue;
+    if (pg.pl.some((p) => p.oversize)) {
+      for (const p of pg.pl) p.locked = true;
+      continue;
+    }
+    const cm = /* @__PURE__ */ new Map();
+    for (const p of pg.pl) {
+      const k = p.grp || p;
+      let c = cm.get(k);
+      if (!c) {
+        c = { c0: p.col, span: p.span, ps: [], y: p.y, b: p.y + p.h, off: 0, lock: false, seq: cm.size, iv: null, idx: 0 };
+        cm.set(k, c);
+      }
+      c.ps.push(p);
+      c.y = Math.min(c.y, p.y);
+      c.b = Math.max(c.b, p.y + p.h);
+    }
+    const cells = [...cm.values()], extent = Math.max(...cells.map((c) => c.b));
+    const stacks = Array.from({ length: N }, () => []);
+    for (const c of cells) for (let k = c.c0; k < c.c0 + c.span && k < N; k++) stacks[k].push(c);
+    const ivs = [];
+    for (const s of stacks) {
+      s.sort((a, b) => a.y - b.y || a.seq - b.seq);
+      let run = [];
+      const close = (next) => {
+        if (!run.length) return;
+        const U = next ? next.y - gap : extent, last = run[run.length - 1], iv = { cells: run, S: Math.max(0, U - last.b) };
+        if (iv.S < 0.05) iv.S = 0;
+        run.forEach((c, i) => {
+          c.iv = iv;
+          c.idx = i;
+        });
+        ivs.push(iv);
+        run = [];
+      };
+      for (const c of s) {
+        if (c.span > 1) close(c);
+        else run.push(c);
+      }
+      close(null);
+    }
+    const top = (c) => c.y + c.off;
+    const singles = cells.filter((c) => c.span === 1 && c.iv).sort((a, b) => b.y - a.y || b.seq - a.seq);
+    for (const A of singles) {
+      let best = null;
+      for (const B2 of cells) {
+        if (B2 === A || B2.c0 <= A.c0 && A.c0 < B2.c0 + B2.span) continue;
+        const d2 = top(B2) - top(A);
+        if (d2 >= -1e-6 && d2 <= tol && (best === null || d2 < best.d)) best = { B: B2, d: d2 };
+      }
+      if (!best) continue;
+      const { B, d } = best, iv = A.iv;
+      if (d <= 0.05) {
+        A.lock = true;
+        B.lock = true;
+        continue;
+      }
+      const need = A.off + d;
+      let ok = need <= iv.S + 1e-6;
+      for (let j = A.idx + 1; j < iv.cells.length && ok; j++) if (iv.cells[j].off < need && iv.cells[j].lock) ok = false;
+      if (!ok) continue;
+      A.off = need;
+      for (let j = A.idx + 1; j < iv.cells.length; j++) iv.cells[j].off = Math.max(iv.cells[j].off, need);
+      A.lock = true;
+      B.lock = true;
+      stats.snapped++;
+      stats.snapPt += d;
+    }
+    for (const iv of ivs) {
+      const cs = iv.cells, m = cs.length, fx2 = [];
+      for (let i = 0; i < m; i++) if (i === 0 || cs[i].lock) fx2.push(i);
+      for (let s = 0; s + 1 < fx2.length; s++) {
+        const a = fx2[s], b = fx2[s + 1];
+        for (let i = a + 1; i < b; i++) cs[i].off = cs[a].off + (cs[b].off - cs[a].off) * (i - a) / (b - a);
+      }
+      const f = fx2[fx2.length - 1], n = m - 1 - f;
+      if (n > 0) {
+        const e = Math.max(0, Math.min((iv.S - cs[f].off) / n, (cap - 1) * gap));
+        for (let i = f + 1; i < m; i++) cs[i].off = cs[f].off + e * (i - f);
+      }
+      if (cs[m - 1].off - cs[0].off > 0.05) stats.stretched++;
+      stats.stretchPt += cs[m - 1].off - cs[0].off;
+      stats.residPt += Math.max(0, iv.S - cs[m - 1].off);
+    }
+    let bad = false;
+    for (const s of stacks) for (let i = 1; i < s.length && !bad; i++) if (s[i].y + s[i].off - (s[i - 1].b + s[i - 1].off) < Math.min(s[i].y - s[i - 1].b, gap) - 0.02) bad = true;
+    if (!bad && cells.some((c) => c.b + c.off > extent + 0.02)) bad = true;
+    if (bad) {
+      stats.reverted++;
+      for (const c of cells) c.off = 0;
+    }
+    for (const c of cells) if (c.y + c.off > 0.6 && !cells.some((d) => d !== c && (d.c0 >= c.c0 + c.span || c.c0 >= d.c0 + d.span) && Math.abs(d.y + d.off - (c.y + c.off)) < 0.6)) stats.stagger++;
+    for (const c of cells) for (const p of c.ps) {
+      p.y += c.off;
+      p.dy = c.off;
+      p.locked = true;
+    }
+  }
+  return stats;
+}
 function runLayout(prep, st) {
-  const g = prep.geom, N = g.cols, colw = g.colw, gut = g.gutter, H = g.bh, gap = prep.theme.unit_pt * 0.9 * DENSITY[st.density].space * st.gapmul;
+  const g = prep.geom, N = g.cols, colw = g.colw, gut = g.gutter, H = g.bh, gap = Math.max(0, g.gap !== null ? g.gap : prep.theme.unit_pt * GAP_UNITS) * DENSITY[st.density].space * st.gapmul;
   const blocks = prep.flow.filter((b) => !st.dropped.has(b.id));
   let units = [], i = 0;
   while (i < blocks.length) {
@@ -6878,109 +7230,205 @@ function runLayout(prep, st) {
   }
   const tail = units.filter((u) => (u[0].type === "answerKey" || u[0].type === "_sources") && (u[0].placement || "last-page") === "last-page");
   units = units.filter((u) => !tail.includes(u)).concat(tail);
-  const lay = new Layout(), newPage = () => lay.pages.push({ y: new Array(N).fill(0), pl: [] });
-  newPage();
-  let force = false;
   const eff = (bb) => {
     const l = Object.assign({}, bb.layout || {});
     if (!has(l, "span") && WIDE_DEFAULT.has(bb.type)) l.span = "full";
     return l;
   };
+  const memo = /* @__PURE__ */ new Map(), spanSel = /* @__PURE__ */ new Map();
+  const baseSpan = (u) => Math.max(...u.map((bb) => spanOf(eff(bb), N, g.orig_cols)));
   const prepUnit = (u) => {
-    const first = u[0], span2 = Math.max(...u.map((bb) => spanOf(eff(bb), N, g.orig_cols))), w = span2 * colw + (span2 - 1) * gut;
+    const span2 = spanSel.has(u) ? spanSel.get(u) : baseSpan(u);
+    let m = memo.get(u);
+    if (!m) memo.set(u, m = /* @__PURE__ */ new Map());
+    if (m.has(span2)) return m.get(span2);
+    const first = u[0], w = span2 * colw + (span2 - 1) * gut;
     const items = u.map((b) => [b, prep.item(b, w, st.density, (has(st.shrink, b.id) ? st.shrink[b.id] : 1) * st.grow)]).filter(([, it]) => it.h > 0);
-    if (!items.length) return null;
-    return { first, span: span2, w, items, h: sum(items.map(([, it]) => it.h)) + gap * (items.length - 1) };
+    const r = items.length ? { first, span: span2, w, items, h: sum(items.map(([, it]) => it.h)) + gap * (items.length - 1) } : null;
+    m.set(span2, r);
+    return r;
   };
-  const putItems = (pg, pu, c, top, why, over) => {
-    let y = top;
-    for (const [b, it] of pu.items) {
-      const p = { id: b.id, blk: b, item: it, page: lay.pages.length - 1, col: c, span: pu.span, x: c * (colw + gut), y, w: pu.w, h: it.h, scale: has(st.shrink, b.id) ? st.shrink[b.id] : 1, grow: st.grow, why, oversize: over };
-      pg.pl.push(p);
-      lay.placed.set(b.id, p);
-      y += it.h + gap;
+  const place = (order) => {
+    const lay2 = new Layout(), newPage = () => lay2.pages.push({ y: new Array(N).fill(0), pl: [] });
+    newPage();
+    let force = false;
+    const putItems = (pg, pu, c, top, why, over) => {
+      let y = top;
+      for (const [b, it] of pu.items) {
+        const p = { id: b.id, blk: b, item: it, grp: pu, page: lay2.pages.length - 1, col: c, span: pu.span, x: c * (colw + gut), y, w: pu.w, h: it.h, scale: has(st.shrink, b.id) ? st.shrink[b.id] : 1, grow: st.grow, why, oversize: over };
+        pg.pl.push(p);
+        lay2.placed.set(b.id, p);
+        y += it.h + gap;
+      }
+    };
+    const done = /* @__PURE__ */ new Set();
+    const backfill = (pg, ui, c, span2, top) => {
+      for (let guard = 0; guard < 64; guard++) {
+        let found = null;
+        for (let vj2 = ui + 1; vj2 < order.length && !found; vj2++) {
+          if (done.has(vj2)) continue;
+          const v = order[vj2], vf = v[0], vl = vf.layout || {};
+          if (vf.type === "pageBreak" || vl.break === "before" || vl.break === "after" || vf.id === prep.toc_id) break;
+          if (tail.includes(v) || vl.region === "side" || vf.type === "answerKey" && prep.key_own) continue;
+          const pv2 = prepUnit(v);
+          if (!pv2 || pv2.span > span2) continue;
+          let bt = null, bc = -1;
+          for (let cc2 = c; cc2 <= c + span2 - pv2.span; cc2++) {
+            const t2 = Math.max(...pg.y.slice(cc2, cc2 + pv2.span));
+            if (t2 + pv2.h + gap <= top + 0.5 && (bt === null || t2 < bt)) {
+              bt = t2;
+              bc = cc2;
+            }
+          }
+          if (bt !== null) found = [vj2, pv2, bc, bt];
+        }
+        if (!found) return;
+        const [vj, pv, cc, t] = found;
+        done.add(vj);
+        putItems(pg, pv, cc, t, "backfilled into gap beside a wider block", false);
+        for (let k = cc; k < cc + pv.span; k++) pg.y[k] = Math.min(H, t + pv.h + gap);
+      }
+    };
+    for (let ui = 0; ui < order.length; ui++) {
+      if (done.has(ui)) continue;
+      const u = order[ui], first = u[0], fl2 = Object.assign({}, first.layout || {});
+      if (!has(fl2, "span") && WIDE_DEFAULT.has(first.type)) fl2.span = "full";
+      if (first.type === "answerKey" && prep.key_own) fl2.break = "before";
+      if (first.id === prep.toc_id && prep.contents_own) fl2.break = "after";
+      if (first.type === "pageBreak") {
+        force = true;
+        continue;
+      }
+      const pu = prepUnit(u);
+      if (!pu) continue;
+      const { span: span2, h } = pu;
+      let pg = lay2.pages[lay2.pages.length - 1];
+      if ((force || fl2.break === "before") && pg.y.some((v) => v)) {
+        newPage();
+        pg = lay2.pages[lay2.pages.length - 1];
+      }
+      force = fl2.break === "after";
+      let why = null, cands = [];
+      for (let attempt = 0; attempt < 2; attempt++) {
+        cands = [];
+        for (let c2 = 0; c2 <= N - span2; c2++) {
+          if (fl2.region === "side" && c2 + span2 !== N) continue;
+          const top2 = Math.max(...pg.y.slice(c2, c2 + span2));
+          if (top2 + h <= H + 0.5) cands.push([top2, c2]);
+        }
+        if (cands.length) break;
+        if (!pg.y.some((v) => v)) break;
+        newPage();
+        pg = lay2.pages[lay2.pages.length - 1];
+        why = "new page: no column span fit remaining space";
+      }
+      let top, c, over;
+      if (cands.length) {
+        [top, c] = minBy(cands, (x) => x);
+        why = why || "lowest feasible top among " + cands.length + " candidate column start(s)";
+        over = false;
+      } else {
+        c = fl2.region === "side" ? N - span2 : 0;
+        top = 0;
+        over = true;
+        why = "oversize: taller than page body (" + (h / MM).toFixed(1) + "mm > " + (H / MM).toFixed(1) + "mm)";
+        lay2.oversize.push(first.id);
+        if ((fl2.fit || "shrink") === "error") lay2.errors.push(first.id);
+      }
+      if (!over && span2 > 1 && !fl2.break) backfill(pg, ui, c, span2, top);
+      putItems(pg, pu, c, top, why, over);
+      const end = !over ? Math.min(H, top + h + gap) : H;
+      for (let k = c; k < c + span2; k++) pg.y[k] = end;
     }
+    if (lay2.pages.length && !lay2.pages[lay2.pages.length - 1].pl.length && lay2.pages.length > 1) lay2.pages.pop();
+    return lay2;
   };
-  const done = /* @__PURE__ */ new Set();
-  const backfill = (pg, ui, c, span2, top) => {
-    for (let guard = 0; guard < 64; guard++) {
-      let found = null;
-      for (let vj2 = ui + 1; vj2 < units.length && !found; vj2++) {
-        if (done.has(vj2)) continue;
-        const v = units[vj2], vf = v[0], vl = vf.layout || {};
-        if (vf.type === "pageBreak" || vl.break === "before" || vl.break === "after" || vf.id === prep.toc_id) break;
-        if (tail.includes(v) || vl.region === "side" || vf.type === "answerKey" && prep.key_own) continue;
-        const pv2 = prepUnit(v);
-        if (!pv2 || pv2.span > span2) continue;
-        let bt = null, bc = -1;
-        for (let cc2 = c; cc2 <= c + span2 - pv2.span; cc2++) {
-          const t2 = Math.max(...pg.y.slice(cc2, cc2 + pv2.span));
-          if (t2 + pv2.h + gap <= top + 0.5 && (bt === null || t2 < bt)) {
-            bt = t2;
-            bc = cc2;
+  let lay;
+  if (!st.polish) lay = place(units);
+  else {
+    const win = prep.shuffle_window, tol = Math.min(gap, prep.theme.unit_pt * 1.2), cap = 2;
+    const fixedU = (u) => {
+      const f = u[0], l = f.layout || {}, pu = prepUnit(u);
+      return f.type === "pageBreak" || l.break === "before" || l.break === "after" || f.id === prep.toc_id || tail.includes(u) || l.region === "side" || l.region === "banner" || f.type === "answerKey" || f.type === "_sources" || (pu ? pu.span : spanOf(eff(f), N, g.orig_cols)) >= N;
+    };
+    const slots = [];
+    let seg = null, open = false;
+    for (const u of units) {
+      if (fixedU(u)) {
+        slots.push({ fixed: u });
+        seg = null;
+        open = false;
+        continue;
+      }
+      if (!seg) {
+        seg = { chains: [], order: [] };
+        slots.push({ seg });
+        open = false;
+      }
+      if (open) seg.chains[seg.chains.length - 1].units.push(u);
+      else seg.chains.push({ units: [u], i0: seg.chains.length });
+      open = u[0].type === "heading";
+    }
+    const segs = slots.filter((s) => s.seg).map((s) => s.seg);
+    segs.forEach((s) => {
+      s.order = s.chains.slice();
+    });
+    const flat = () => slots.flatMap((s) => s.fixed ? [s.fixed] : s.seg.order.flatMap((c) => c.units));
+    const disp = () => sum(segs.map((s) => sum(s.order.map((c, k) => Math.abs(k - c.i0)))));
+    const autoU = [], cand = [];
+    if (prep.auto_span && N >= 3) {
+      for (let k = 1; k < N; k++) cand.push(k);
+      for (const s of segs) for (const c of s.chains) for (const u of c.units) if (u.length === 1 && !has(u[0].layout || {}, "span") && AUTO_SPAN.has(u[0].type)) autoU.push(u);
+    }
+    const nShaped = () => autoU.filter((u) => spanSel.has(u) && spanSel.get(u) !== baseSpan(u)).length;
+    const evalNow = () => {
+      const l = place(flat()), s = settleLayout(l, N, gap, tol, cap);
+      return { l, s, key: [l.oversize.length + l.errors.length, l.npages, pyRound(s.residPt + 0.3 * s.stretchPt + 0.5 * s.snapPt + 0.4 * gap * s.stagger + 0.75 * gap * (disp() + nShaped()), 1)] };
+    };
+    let cur = evalNow(), budget = 900;
+    for (let sweep = 0; sweep < 10 && budget > 0; sweep++) {
+      let move = null, bestEv = cur;
+      for (const s of segs) {
+        const n = s.order.length;
+        for (let a = 0; a < n && budget > 0 && win > 0; a++) for (let b = Math.max(0, a - win); b <= Math.min(n - 1, a + win) && budget > 0; b++) {
+          if (a === b) continue;
+          const trial = s.order.slice(), [mv] = trial.splice(a, 1);
+          trial.splice(b, 0, mv);
+          if (trial.some((c, k) => Math.abs(k - c.i0) > win)) continue;
+          budget--;
+          const keep = s.order;
+          s.order = trial;
+          const ev = evalNow();
+          s.order = keep;
+          if (cmpKey(ev.key, bestEv.key) < 0) {
+            bestEv = ev;
+            move = { s, trial };
           }
         }
-        if (bt !== null) found = [vj2, pv2, bc, bt];
       }
-      if (!found) return;
-      const [vj, pv, cc, t] = found;
-      done.add(vj);
-      putItems(pg, pv, cc, t, "backfilled into gap beside a wider block", false);
-      for (let k = cc; k < cc + pv.span; k++) pg.y[k] = Math.min(H, t + pv.h + gap);
-    }
-  };
-  for (let ui = 0; ui < units.length; ui++) {
-    if (done.has(ui)) continue;
-    const u = units[ui], first = u[0], fl2 = Object.assign({}, first.layout || {});
-    if (!has(fl2, "span") && WIDE_DEFAULT.has(first.type)) fl2.span = "full";
-    if (first.type === "answerKey" && prep.key_own) fl2.break = "before";
-    if (first.id === prep.toc_id && prep.contents_own) fl2.break = "after";
-    if (first.type === "pageBreak") {
-      force = true;
-      continue;
-    }
-    const pu = prepUnit(u);
-    if (!pu) continue;
-    const { span: span2, h } = pu;
-    let pg = lay.pages[lay.pages.length - 1];
-    if ((force || fl2.break === "before") && pg.y.some((v) => v)) {
-      newPage();
-      pg = lay.pages[lay.pages.length - 1];
-    }
-    force = fl2.break === "after";
-    let why = null, cands = [];
-    for (let attempt = 0; attempt < 2; attempt++) {
-      cands = [];
-      for (let c2 = 0; c2 <= N - span2; c2++) {
-        if (fl2.region === "side" && c2 + span2 !== N) continue;
-        const top2 = Math.max(...pg.y.slice(c2, c2 + span2));
-        if (top2 + h <= H + 0.5) cands.push([top2, c2]);
+      for (const u of autoU) {
+        const was = spanSel.has(u) ? spanSel.get(u) : baseSpan(u);
+        for (const k of cand) {
+          if (k === was || budget <= 0) continue;
+          budget--;
+          spanSel.set(u, k);
+          const ev = evalNow();
+          if (cmpKey(ev.key, bestEv.key) < 0) {
+            bestEv = ev;
+            move = { u, k };
+          }
+        }
+        spanSel.set(u, was);
       }
-      if (cands.length) break;
-      if (!pg.y.some((v) => v)) break;
-      newPage();
-      pg = lay.pages[lay.pages.length - 1];
-      why = "new page: no column span fit remaining space";
+      if (!move) break;
+      if (move.s) move.s.order = move.trial;
+      else spanSel.set(move.u, move.k);
+      cur = bestEv;
     }
-    let top, c, over;
-    if (cands.length) {
-      [top, c] = minBy(cands, (x) => x);
-      why = why || "lowest feasible top among " + cands.length + " candidate column start(s)";
-      over = false;
-    } else {
-      c = fl2.region === "side" ? N - span2 : 0;
-      top = 0;
-      over = true;
-      why = "oversize: taller than page body (" + (h / MM).toFixed(1) + "mm > " + (H / MM).toFixed(1) + "mm)";
-      lay.oversize.push(first.id);
-      if ((fl2.fit || "shrink") === "error") lay.errors.push(first.id);
-    }
-    if (!over && span2 > 1 && !fl2.break) backfill(pg, ui, c, span2, top);
-    putItems(pg, pu, c, top, why, over);
-    const end = !over ? Math.min(H, top + h + gap) : H;
-    for (let k = c; k < c + span2; k++) pg.y[k] = end;
+    cur = evalNow();
+    lay = cur.l;
+    lay.polish = Object.assign({ moved: sum(segs.map((s) => s.order.filter((c, k) => k !== c.i0).length)), evaluated: 900 - budget, shaped: nShaped() }, cur.s);
   }
-  if (lay.pages.length && !lay.pages[lay.pages.length - 1].pl.length && lay.pages.length > 1) lay.pages.pop();
   lay.pages.forEach((pg, pi) => {
     for (const p of pg.pl) prep.page_of.set(p.id, pi + 1);
   });
@@ -7058,6 +7506,10 @@ function fitDocument(prep, target = null, strict = false) {
     }
   }
   if (prep.fill && !bad(lay) && !rep.applied.some((a) => a.strategy === "shrink" || a.strategy === "drop")) [lay] = fillPages(prep, st, lay, target || lay.npages, rep, has(fit2, "maxScale") ? fit2.maxScale : 1.8);
+  if (prep.polish) {
+    st.polish = true;
+    lay = layoutStable(prep, st);
+  }
   const finalBad = bad(lay);
   rep.ok = !finalBad;
   rep.actualPages = lay.npages;
@@ -7068,6 +7520,7 @@ function fitDocument(prep, target = null, strict = false) {
   for (let i = 0; i < lay.npages; i++) u += lay.page_used(i);
   rep.used = pyRound(u / Math.max(1, lay.npages * prep.geom.bh), 3);
   rep.density = st.density;
+  if (lay.polish) rep.polish = { moved: lay.polish.moved, shaped: lay.polish.shaped, snapped: lay.polish.snapped, stretched: lay.polish.stretched, stretchMm: pyRound(lay.polish.stretchPt / MM, 1), unevenMm: pyRound(lay.polish.residPt / MM, 1), reverted: lay.polish.reverted };
   if (target && lay.npages > target) {
     rep.overflow = [];
     for (let i = target; i < lay.npages; i++) rep.overflow.push({ page: i + 1, region: "main", excessMm: pyRound(lay.page_used(i) / MM, 1) });
@@ -7595,9 +8048,9 @@ function guide(tokens = 4e3, level = "all") {
   const lv = { core: "L0", study: "L1", all: "L3" }[level] || "L3", est = (s) => Math.trunc(s.length / 4), secs = [];
   secs.push(["contract", "# SMgen authoring guide\nYou emit a **semantic JSON document** (IR). The tool owns typography, measurement, pagination and drawing. You choose *what* (block types), *emphasis* (tone, priority) and *budget* (`fit.targetPages`, density). You never choose fonts metrics, page breaks or coordinates.\nTwo phases: (A) outline only — sections, presets, `fit`, theme; (B) fill blocks."]);
   secs.push(["skeleton", "## Document skeleton\n```json\n" + pj(EX.minimal[1]) + '\n```\nTop-level keys: smgen, requires, meta, theme, page, fit, answers, variants, defs, blocks. Every block: `{id?, type, …fields, style?, layout?, when?}`. Shorthands: a string block = paragraph; `{"bullets": ["a","b"]}` = bullets with items.']);
-  secs.push(["units", '## Units, tokens, layout\n- Lengths: `"12mm"`, `"1.2em"`, `"40%"`, `"1fr"`; bare number = mm.\n- Theme presets: ' + Object.keys(PRESETS).sort().join(", ") + '.\n- `layout`: `span` (n | "full"), `region` (banner|main|side), `keep` (together|with-next), `break` (avoid|before|after), `priority` 1–5, `fit` (shrink|continue|clip|error), `minHeight`.\n- Links: `@ref(id)`, `@page(id)`, `@eq(id)`, `\\\\eqref{id}` and `[[terms]]` become clickable PDF jumps; questions link to the answer key and back (`answers.keyPage:"own"` puts the key on its own page). `page.contents: true|"auto"` adds a title checklist.\n- Fill/columns: `fit.fill:true` scales content up to fill the page; `columns:"auto"` chooses the column count. Headings are sized relative to body text (`heading.size`: "+1"|"1.4em"|"14pt").\n- Frames: every block without its own border gets a thin frame (`page.boxes`: true|false, per-block `layout.box`).\n- Placement is deterministic masonry: each block goes to the column span with the lowest top that fits.']);
+  secs.push(["units", '## Units, tokens, layout\n- Spacing: `page.gap` (between blocks, default 1.5× the theme unit; scaled down by the density ladder), `page.gutter` (between columns, default 5mm), `page.boxPadding` (inside framed blocks, default 0.75× the unit); `theme.space.unit` scales everything inside blocks.\n- Lengths: `"12mm"`, `"1.2em"`, `"40%"`, `"1fr"`; bare number = mm.\n- Theme presets: ' + Object.keys(PRESETS).sort().join(", ") + '.\n- `layout`: `span` (n | "full"), `region` (banner|main|side), `keep` (together|with-next), `break` (avoid|before|after), `priority` 1–5, `fit` (shrink|continue|clip|error), `minHeight`.\n- Links: `@ref(id)`, `@page(id)`, `@eq(id)`, `\\\\eqref{id}` and `[[terms]]` become clickable PDF jumps; questions link to the answer key and back (`answers.keyPage:"own"` puts the key on its own page). `page.contents: true|"auto"` adds a title checklist.\n- Fill/columns: `fit.fill:true` scales content up to fill the page; `columns:"auto"` chooses the column count. Headings are sized relative to body text (`heading.size`: "+1"|"1.4em"|"14pt").\n- Frames: every block without its own border gets a thin frame (`page.boxes`: true|false, per-block `layout.box`).\n- Placement is deterministic masonry: each block goes to the column span with the lowest top that fits.']);
   secs.push(["inline", "## Inline text (SMgen-markdown)\n`**b** *i* ~~s~~ ==highlight==`, `` `code` ``, `$E=mc^2$` (LaTeX subset), `~sub~ ^sup^`, `[[key term]]` (→ glossary/index), `{{c1::cloze}}`, `@ref(id)`, `@page(id)`, `[text](https://…)`, `[^1]`, `[S1]` (source citation), `{.warn}text{/.}`, `\\\\` escape."]);
-  secs.push(["fit", '## Fit & answers\n- `fit`: `{targetPages, onOverflow: shrink|drop|continue|error, densityLadder, minFont}`. Algorithm: measure → density ladder → shrink lowest-priority blocks → (drop priority-5 if `drop`) → fail with a report.\n- `answers.policy`: inline | key | hidden | margin | rotate180. Teacher copy: variant `teacher`. `when` uses a JSON-Logic subset: `{"==":[{"var":"variant.audience"},"teacher"]}`.']);
+  secs.push(["fit", '## Fit & answers\n- `fit`: `{targetPages, onOverflow: shrink|drop|continue|error, densityLadder, minFont, polish, shuffleWindow, autoSpan}`. Algorithm: measure → density ladder → shrink lowest-priority blocks → (drop priority-5 if `drop`) → fail with a report. Last, `polish` (default true) tidies the layout that fits: blocks may move up to `shuffleWindow` places (default 3, 0 = keep your order; never across full-width blocks or breaks) to even out column bottoms, text-like blocks with no `layout.span` may be made wider (`autoSpan`, default true; a `layout.span` you write is always kept) so groups of blocks tile a neat rectangle, near-miss tops are snapped level, spare space is spread between blocks, and the result is locked. It never changes the page count.\n- `answers.policy`: inline | key | hidden | margin | rotate180. Teacher copy: variant `teacher`. `when` uses a JSON-Logic subset: `{"==":[{"var":"variant.audience"},"teacher"]}`.']);
   secs.push(["loop", "## Repair loop\n" + LOOP]);
   secs.push(["mistakes", "## Common mistakes\n" + MISTAKES]);
   secs.push(["catalog", "## Block catalog (`*` = required)\n" + catalog(lv)]);
@@ -7668,16 +8121,20 @@ var variantsOf = (o) => {
   return v;
 };
 function makeOpts(o = {}) {
-  const c = o.contents;
+  const c = o.contents, ov = o.overrides && typeof o.overrides === "object" ? normalizeOverrides(o.overrides).clean : {};
+  const density = o.density || ov.density || "auto", ovCols = ov.page && ov.page.columns !== void 0 ? ov.page.columns : null;
   return new Opts({
+    theme_sync: o.themeSync || null,
+    overrides: o.overrides || null,
     variants: variantsOf(o),
     answers: o.answers || null,
-    density: o.density || "auto",
+    density,
     pages: o.pages || null,
     draft: !!o.draft,
-    boxes: o.boxes === void 0 ? null : o.boxes,
+    boxes: o.boxes === void 0 ? ov.page && ov.page.boxes !== void 0 ? ov.page.boxes : null : o.boxes,
     fill: o.fill === void 0 ? null : o.fill,
-    columns: o.columns === void 0 || o.columns === null ? null : o.columns === "auto" ? "auto" : parseInt(o.columns, 10),
+    polish: o.polish === void 0 ? null : o.polish,
+    columns: o.columns === void 0 || o.columns === null ? ovCols : o.columns === "auto" ? "auto" : parseInt(o.columns, 10),
     key_page: o.keyPage === void 0 ? null : o.keyPage,
     contents: c === void 0 || c === null ? null : c === "on" || c === true ? true : c === "off" || c === false ? false : c,
     seed: o.seed || 0,
@@ -7747,6 +8204,11 @@ function render(input, o = {}) {
   const ib = prep.theme.ink_budget;
   report.inkFraction = Math.round(stats.ink_fraction * 1e4) / 1e4;
   if (ib !== null && ib !== void 0 && stats.ink_fraction > ib) report.diagnostics.push(D("W_INK_BUDGET", "/theme/print/inkBudget", "estimated ink coverage " + (100 * stats.ink_fraction).toFixed(1) + "% exceeds budget " + (100 * ib).toFixed(1) + "%", "warn"));
+  if (prep.appearance) {
+    report.appearance = prep.appearance;
+    const ts = prep.appearance.themeSync;
+    if (ts && ts.applied && ts.dark) report.diagnostics.push(D("I_DARK_PAPER", "/theme/overrides/palette/paper", 'themed page is dark: prints use a lot of ink (themeSync.paper = "white" keeps the page white)', "info"));
+  }
   report.links = { internal: [...prep.links_wanted].filter((x) => !prep.dead_links.has(x)).length, stripped: prep.dead_links.size };
   Object.assign(report, { written: true, pages: lay.npages, pdfSha256: sha2562(bytes), docSha256: sha2562(dumps(canonicalize(p.doc))), density: prep.state.density });
   return { pdf: bytes, written: true, pages: lay.npages, report };
@@ -7832,9 +8294,11 @@ function mount(el, input, o = {}) {
   r.element = f;
   return r;
 }
+var appearance = { scimaPalette, readScimaTheme, resolveThemeSync, normalizeOverrides, defaultSettings, normalizeSettings, toRenderOptions, loadSettings, saveSettings, SETTINGS_KEY, PERF_PRESETS };
 export {
   EXIT,
   SmgenError,
+  appearance,
   capabilities,
   coverage,
   download,

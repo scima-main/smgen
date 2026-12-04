@@ -8,6 +8,7 @@ import { toMd, toHtml } from "./export.js";
 import { loadProject as loadProj, buildPack, unpack as unpackPack, isZip } from "./pack.js";
 import { guide as makeGuide, skeleton } from "./guide.js";
 import { addFontFamily } from "./gfx.js";
+import { scimaPalette, readScimaTheme, resolveThemeSync, normalizeOverrides, defaultSettings, normalizeSettings, toRenderOptions, loadSettings, saveSettings, SETTINGS_KEY, PERF_PRESETS } from "./appearance.js";
 import { loadsLenient, isObj, isStr, deepEq } from "./util.js";
 
 export const version = TOOL_VERSION;
@@ -20,8 +21,11 @@ function exitFor(diags, thr = "error") {
 }
 const variantsOf = (o) => { let v = []; for (const x of [].concat(o.variants || o.variant || [])) v = v.concat(String(x).split(",").filter((y) => y)); if (o.inkSaver && !v.includes("ink-saver")) v.push("ink-saver"); return v; };
 function makeOpts(o = {}) {
-  const c = o.contents; return new Opts({ variants: variantsOf(o), answers: o.answers || null, density: o.density || "auto", pages: o.pages || null, draft: !!o.draft, boxes: o.boxes === undefined ? null : o.boxes, fill: o.fill === undefined ? null : o.fill, polish: o.polish === undefined ? null : o.polish,
-    columns: o.columns === undefined || o.columns === null ? null : o.columns === "auto" ? "auto" : parseInt(o.columns, 10), key_page: o.keyPage === undefined ? null : o.keyPage,
+  const c = o.contents, ov = o.overrides && typeof o.overrides === "object" ? normalizeOverrides(o.overrides).clean : {};
+  // explicit per-call options beat `overrides`, which beat the document (columns/density are Opts-level, not doc-level, in the engine)
+  const density = o.density || ov.density || "auto", ovCols = ov.page && ov.page.columns !== undefined ? ov.page.columns : null;
+  return new Opts({ theme_sync: o.themeSync || null, overrides: o.overrides || null, variants: variantsOf(o), answers: o.answers || null, density, pages: o.pages || null, draft: !!o.draft, boxes: o.boxes === undefined ? (ov.page && ov.page.boxes !== undefined ? ov.page.boxes : null) : o.boxes, fill: o.fill === undefined ? null : o.fill, polish: o.polish === undefined ? null : o.polish,
+    columns: o.columns === undefined || o.columns === null ? ovCols : o.columns === "auto" ? "auto" : parseInt(o.columns, 10), key_page: o.keyPage === undefined ? null : o.keyPage,
     contents: c === undefined || c === null ? null : c === "on" || c === true ? true : c === "off" || c === false ? false : c, seed: o.seed || 0, profile: o.profile || "default" });
 }
 function schemaGate(project, o) {
@@ -60,6 +64,10 @@ export function render(input, o = {}) {
   const [bytes, stats] = renderBytes(prep, lay, !!o.draft); report.fonts = fontsReport(prep);
   const ib = prep.theme.ink_budget; report.inkFraction = Math.round(stats.ink_fraction * 1e4) / 1e4;
   if (ib !== null && ib !== undefined && stats.ink_fraction > ib) report.diagnostics.push(D("W_INK_BUDGET", "/theme/print/inkBudget", "estimated ink coverage " + (100 * stats.ink_fraction).toFixed(1) + "% exceeds budget " + (100 * ib).toFixed(1) + "%", "warn"));
+  if (prep.appearance) {
+    report.appearance = prep.appearance;
+    const ts = prep.appearance.themeSync; if (ts && ts.applied && ts.dark) report.diagnostics.push(D("I_DARK_PAPER", "/theme/overrides/palette/paper", "themed page is dark: prints use a lot of ink (themeSync.paper = \"white\" keeps the page white)", "info"));
+  }
   report.links = { internal: [...prep.links_wanted].filter((x) => !prep.dead_links.has(x)).length, stripped: prep.dead_links.size };
   Object.assign(report, { written: true, pages: lay.npages, pdfSha256: sha256(bytes), docSha256: sha256(dumps(canonicalize(p.doc))), density: prep.state.density });
   return { pdf: bytes, written: true, pages: lay.npages, report };
@@ -104,4 +112,6 @@ export function mount(el, input, o = {}) {
   if (!r.pdf) throw new SmgenError("fit failed: " + r.report.fit.actualPages + " page(s) vs target " + r.report.fit.targetPages + " (pass draft:true to force)", EXIT.FIT, "E_FIT");
   host.innerHTML = ""; const f = document.createElement("iframe"); f.src = toUrl(r.pdf); f.style.cssText = "width:100%;height:100%;min-height:70vh;border:0"; f.title = (input && input.meta && input.meta.title) || "SMgen sheet"; host.appendChild(f); r.element = f; return r;
 }
+/** User-level render preferences: SCIMA theme sync, layout/performance overrides and their persisted settings. */
+export const appearance = { scimaPalette, readScimaTheme, resolveThemeSync, normalizeOverrides, defaultSettings, normalizeSettings, toRenderOptions, loadSettings, saveSettings, SETTINGS_KEY, PERF_PRESETS };
 export { SmgenError, EXIT, listPresets };

@@ -7,13 +7,46 @@
  .bar{padding:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #ccc}
  textarea{flex:1;border:0;padding:10px;font:12px/1.4 ui-monospace,monospace;resize:none;outline:0}
  #out{flex:0 0 auto;max-height:28vh;overflow:auto;margin:0;padding:8px;font:12px ui-monospace,monospace;background:#f6f8fa;border-top:1px solid #ccc;white-space:pre-wrap}
+ #set{display:none;padding:10px 12px;border-bottom:1px solid #ccc;background:#fafbfc;max-height:46vh;overflow:auto;font-size:13px}
+ #set.open{display:block} #set fieldset{border:1px solid #d0d7de;border-radius:6px;margin:0 0 10px;padding:8px 10px} #set legend{font-weight:600;padding:0 4px}
+ #set .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0} #set label{display:inline-flex;gap:4px;align-items:center}
+ #set input[type=number]{width:62px} #set small{color:#57606a} #sw{display:inline-block;width:14px;height:14px;border:1px solid #888;border-radius:3px;vertical-align:middle}
+ #set .dis{opacity:.45;pointer-events:none}
  #view{min-width:0;position:relative} button,select{padding:4px 10px}
 </style></head><body>
 <div class="l">
  <div class="bar">
   <button id="r">Render</button><button id="d">Download PDF</button><button id="l">Lint</button><button id="f">Fit report</button>
   <label><input type="checkbox" id="fill"> fill</label>
+  <button id="gear" title="Rendering settings">⚙ Settings</button>
   <select id="v"><option value="">student</option><option>teacher</option><option>mono</option></select>
+ </div>
+<div id="set">
+  <fieldset><legend>Colour sync — match SCIMA Learning theme</legend>
+   <div class="row"><label><input type="checkbox" id="ts_on"> Sync sheet colours to my SCIMA theme</label>
+    <label>Page <select id="ts_paper"><option value="theme">theme background</option><option value="white">keep white (print-friendly)</option></select></label></div>
+   <div class="row"><span id="sw"></span><small id="ts_info"></small></div>
+   <div class="row"><button id="ts_import">Import theme…</button><input type="file" id="ts_file" accept=".json" style="display:none"><small>Needed when this page isn't on the SCIMA origin: pick scima-presets.json, an account export, or a theme JSON.</small></div>
+   <small>Mono, ink-saver and dyslexia variants and print-safe presets keep their own colours.</small></fieldset>
+  <fieldset><legend>Rendering overrides</legend>
+   <div class="row"><label><input type="checkbox" id="ov_on"> Override the document's layout <small>(blank = keep document value)</small></label></div>
+   <div id="ov_body"><div class="row">
+    <label>Margins <input type="number" id="ov_margins" min="0" max="40" step="0.5" placeholder="mm"></label>
+    <label>Gutter <input type="number" id="ov_gutter" min="0" max="20" step="0.5" placeholder="mm"></label>
+    <label>Block gap <input type="number" id="ov_gap" min="0" max="15" step="0.5" placeholder="mm"></label>
+    <label>Box padding <input type="number" id="ov_boxPadding" min="0" max="10" step="0.5" placeholder="mm"></label></div>
+   <div class="row"><label>Columns <select id="ov_columns"><option value="">doc</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>auto</option></select></label>
+    <label>Density <select id="ov_density"><option value="">doc</option><option>comfortable</option><option>compact</option><option>dense</option></select></label>
+    <label>Boxes <select id="ov_boxes"><option value="">doc</option><option value="true">on</option><option value="false">off</option></select></label></div>
+   <small>Larger padding can push a sheet past its page target; the fit loop then shrinks or drops content, or the render reports a draft.</small></div></fieldset>
+  <fieldset><legend>Performance</legend>
+   <div class="row"><label>Preset <select id="pf_preset"><option value="default">default (best layout)</option><option value="fast">fast (no fill, no polish)</option><option value="fastest">fastest (+ fixed 3 cols, no auto-span/shuffle)</option></select></label>
+    <label>Fill <select id="pf_fill"><option value="">preset</option><option value="true">on</option><option value="false">off</option></select></label>
+    <label>Polish <select id="pf_polish"><option value="">preset</option><option value="true">on</option><option value="false">off</option></select></label>
+    <label>Auto-span <select id="pf_autoSpan"><option value="">preset</option><option value="true">on</option><option value="false">off</option></select></label>
+    <label>Shuffle window <select id="pf_shuffleWindow"><option value="">preset</option><option>0</option><option>1</option><option>2</option><option>3</option><option>5</option></select></label></div>
+   <div class="row"><label><input type="checkbox" id="auto"> Re-render as I type (debounced)</label><small id="ms"></small></div></fieldset>
+  <div class="row"><button id="reset">Reset all to defaults</button><small id="applied"></small></div>
  </div>
  <textarea id="src" spellcheck="false"></textarea>
  <pre id="out"></pre>
@@ -28,9 +61,68 @@ let last = null;
 function opts() { return { fill: $("fill").checked, variants: $("v").value ? [$("v").value] : [] }; }
 function show(x) { $("out").textContent = typeof x === "string" ? x : JSON.stringify(x, null, 2); }
 function run(fn) { try { fn(); } catch (e) { show((e.errcode || "error") + ": " + e.message + "\n" + JSON.stringify(e.diagnostics || [], null, 2)); } }
-$("r").onclick = () => run(() => { const r = SMgen.mount("#view", SMgen.parse($("src").value), opts()); last = r; show("pages: " + r.pages + "  density: " + r.report.density + "  fit.used: " + r.report.fit.used); });
-$("d").onclick = () => run(() => { const r = SMgen.render(SMgen.parse($("src").value), opts()); SMgen.download(r.pdf, "sheet.pdf"); });
+$("r").onclick = () => run(() => { const t0 = performance.now(), r = SMgen.mount("#view", SMgen.parse($("src").value), renderOpts()), ms = Math.round(performance.now() - t0); last = r; $("ms").textContent = ms + " ms"; show("pages: " + r.pages + "  density: " + r.report.density + "  fit.used: " + r.report.fit.used + (summary(r) ? "\n" + summary(r) : "")); });
+$("d").onclick = () => run(() => { const r = SMgen.render(SMgen.parse($("src").value), renderOpts()); SMgen.download(r.pdf, "sheet.pdf"); });
 $("l").onclick = () => run(() => show(SMgen.lint(SMgen.parse($("src").value)).diagnostics));
-$("f").onclick = () => run(() => show(SMgen.fit(SMgen.parse($("src").value), opts())));
+$("f").onclick = () => run(() => show(SMgen.fit(SMgen.parse($("src").value), renderOpts())));
+
+// ---- settings (persisted via SMgen.appearance; the engine itself ignores anything unset) ----
+const AP = SMgen.appearance, TKEY = "smgen_scima_theme";
+let cfg = AP.loadSettings();
+const num = (v) => (v === "" ? null : v);
+const tri = (v) => (v === "" ? null : v === "true");
+function readUI() {
+  const o = cfg.overrides.page;
+  cfg.themeSync = { enabled: $("ts_on").checked, paper: $("ts_paper").value };
+  cfg.overrides.enabled = $("ov_on").checked;
+  for (const k of ["margins", "gutter", "gap", "boxPadding"]) o[k] = num($("ov_" + k).value);
+  o.columns = num($("ov_columns").value); o.boxes = tri($("ov_boxes").value); cfg.overrides.density = num($("ov_density").value);
+  cfg.performance = { preset: $("pf_preset").value, fill: tri($("pf_fill").value), polish: tri($("pf_polish").value), autoSpan: tri($("pf_autoSpan").value), shuffleWindow: num($("pf_shuffleWindow").value) === null ? null : +$("pf_shuffleWindow").value };
+  cfg = AP.normalizeSettings(cfg); AP.saveSettings(cfg);
+}
+function writeUI() {
+  const o = cfg.overrides.page, p = cfg.performance, S = (id, v) => { $(id).value = v === null || v === undefined ? "" : String(v); };
+  $("ts_on").checked = cfg.themeSync.enabled; $("ts_paper").value = cfg.themeSync.paper; $("ov_on").checked = cfg.overrides.enabled;
+  for (const k of ["margins", "gutter", "gap", "boxPadding"]) S("ov_" + k, o[k] === null ? null : parseFloat(o[k]));
+  S("ov_columns", o.columns); S("ov_boxes", o.boxes); S("ov_density", cfg.overrides.density);
+  $("pf_preset").value = p.preset; S("pf_fill", p.fill); S("pf_polish", p.polish); S("pf_autoSpan", p.autoSpan); S("pf_shuffleWindow", p.shuffleWindow);
+  $("ov_body").classList.toggle("dis", !cfg.overrides.enabled);
+}
+function importedTheme() { try { return JSON.parse(localStorage.getItem(TKEY) || "null"); } catch (e) { return null; } }
+// live theme (SCIMA origin) first, else the imported one
+function themeSource() { const live = AP.readScimaTheme(); return live || (importedTheme() ? { theme: importedTheme(), source: "imported" } : null); }
+function refreshThemeInfo() {
+  const f = themeSource(), m = f && AP.scimaPalette(f.theme, { paper: cfg.themeSync.paper });
+  $("sw").style.background = m ? m.palette.paper : "transparent"; $("sw").style.outline = m ? "3px solid " + m.palette.accent : "none"; $("sw").style.outlineOffset = "-3px";
+  $("ts_info").textContent = !f ? "No SCIMA theme found — import one." : !m ? "Theme has no usable colours." : "Using " + f.source + " theme" + (f.scheduleIgnored ? " (its schedule is not applied here)" : "") + (m.dark && cfg.themeSync.paper === "theme" ? " · dark page: heavy on ink" : "") + (m.adjusted.length ? " · contrast-adjusted: " + m.adjusted.join(", ") : "");
+}
+function renderOpts() {
+  const base = AP.toRenderOptions(cfg), f = themeSource();
+  if (base.themeSync && f) base.themeSync.theme = f.theme;          // hand the resolved theme to the engine explicitly
+  return Object.assign(base, opts());                               // per-call controls (fill checkbox, variant) still win
+}
+function summary(r) {
+  const a = r.report.appearance, bits = [];
+  if (a && a.themeSync) bits.push("theme: " + (a.themeSync.applied ? a.themeSync.source + "/" + a.themeSync.paperMode : "skipped — " + a.themeSync.reason));
+  if (a && a.overrides) { const k = Object.keys(a.overrides.applied.page || {}).concat(Object.keys(a.overrides.applied.fit || {})); if (k.length) bits.push("overrides: " + k.join(", ")); if (a.overrides.dropped.length) bits.push("dropped: " + a.overrides.dropped.map((d) => d.path).join(", ")); }
+  return bits.join("  |  ");
+}
+let tmr = null;
+function onSettings() { readUI(); writeUI(); refreshThemeInfo(); if ($("auto").checked) { clearTimeout(tmr); tmr = setTimeout(() => $("r").click(), 250); } }
+$("gear").onclick = () => $("set").classList.toggle("open");
+for (const el of document.querySelectorAll("#set input,#set select")) if (!["ts_file", "auto"].includes(el.id)) el.addEventListener("change", onSettings);
+$("src").addEventListener("input", () => { if ($("auto").checked) { clearTimeout(tmr); tmr = setTimeout(() => $("r").click(), 400); } });
+$("reset").onclick = () => { cfg = AP.defaultSettings(); AP.saveSettings(cfg); writeUI(); refreshThemeInfo(); };
+$("ts_import").onclick = () => $("ts_file").click();
+$("ts_file").onchange = async (e) => {
+  try {
+    const j = JSON.parse(await e.target.files[0].text());
+    const th = j.settings && j.settings.theme || (Array.isArray(j.scima_presets) && j.scima_presets[0] && j.scima_presets[0].theme) || (j.bg ? j : null);
+    if (!th || !AP.scimaPalette(th)) throw new Error("no theme colours in that file");
+    localStorage.setItem(TKEY, JSON.stringify(th)); refreshThemeInfo(); show("Theme imported.");
+  } catch (err) { show("Could not import theme: " + err.message); }
+  e.target.value = "";
+};
+writeUI(); refreshThemeInfo();
 $("r").click();
 </script></body></html>

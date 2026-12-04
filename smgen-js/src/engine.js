@@ -4,6 +4,7 @@ import * as T from "./text.js";
 import { SmgenError, EXIT, MM, TOOL_VERSION, parseLen, assignIds, applyPatch, walkBlocks, Project } from "./core.js";
 import { normalize, exprEval, CONTAINERS } from "./spec.js";
 import { Theme, DENSITY } from "./theme.js";
+import { applyAppearance } from "./appearance.js";
 import { FontBook, Pen, Item } from "./gfx.js";
 import { expandBlocks, pruneWhen, flattenSections, collectAnswers, walkFlat } from "./expand.js";
 import { Ctx, buildBlock, wbKey } from "./blocks.js";
@@ -21,7 +22,7 @@ const NOBOX = new Set(["heading", "divider", "spacer", "pageBreak", "caption", "
 
 export class Opts {
   constructor(kw = {}) {
-    Object.assign(this, { variants: [], answers: null, density: "auto", pages: null, draft: false, seed: 0, boxes: null, fill: null, polish: null, columns: null, contents: null, key_page: null, profile: "default", backend: "native" }, kw);
+    Object.assign(this, { variants: [], answers: null, density: "auto", pages: null, draft: false, seed: 0, boxes: null, fill: null, polish: null, columns: null, contents: null, key_page: null, profile: "default", backend: "native", theme_sync: null, overrides: null }, kw);
   }
 }
 
@@ -46,6 +47,7 @@ export class Prep {
   constructor(project, opts = null) {
     this.opts = opts || new Opts(); this.project = project; this.seed = this.opts.seed;
     const d = normalize(project.doc); assignIds(d); this.doc = d;
+    this.appearance = applyAppearance(d, this.opts); // user theme-sync / render overrides, applied to the private copy only
     this.vars = this._variants(d);
     this.theme = new Theme(d.theme, { mono: this.vars_flat.includes("color:mono"), dyslexia: this.vars_flat.includes("theme:dyslexia"), project, ink_saver: this.vars_flat.includes("theme:ink-saver") });
     this.fonts = new FontBook();
